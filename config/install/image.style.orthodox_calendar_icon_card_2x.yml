@@ -1,0 +1,14 @@
+langcode: en
+status: true
+dependencies: {  }
+name: orthodox_calendar_icon_card_2x
+label: 'Orthodox calendar icon card 2x'
+effects:
+  6c5cb045-b7f6-4d89-aafa-aeb3fb26ee8f:
+    uuid: 6c5cb045-b7f6-4d89-aafa-aeb3fb26ee8f
+    id: image_scale
+    weight: 1
+    data:
+      width: null
+      height: 600
+      upscale: false

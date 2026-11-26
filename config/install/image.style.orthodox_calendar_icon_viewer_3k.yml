@@ -1,0 +1,14 @@
+langcode: en
+status: true
+dependencies: {  }
+name: orthodox_calendar_icon_viewer_3k
+label: 'Orthodox calendar icon viewer 3k'
+effects:
+  cc54dd01-f439-4380-9181-d1858b0f3a66:
+    uuid: cc54dd01-f439-4380-9181-d1858b0f3a66
+    id: image_scale
+    weight: 1
+    data:
+      width: 3000
+      height: 3000
+      upscale: false
