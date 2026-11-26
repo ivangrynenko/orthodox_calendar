@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Drupal\orthodox_calendar\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
-use Drupal\orthodox_calendar_algolia\Service\CalendarMetadataBuilder;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\orthodox_calendar\Service\SaintLiturgicalTextPagePayloadBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -17,21 +17,26 @@ final class CalendarSaintLiturgicalTextController extends ControllerBase {
 
   /**
    * Constructs a new CalendarSaintLiturgicalTextController object.
+   *
+   * @param \Drupal\orthodox_calendar\Service\SaintLiturgicalTextPagePayloadBuilder $payloadBuilder
+   *   Builds the liturgical text page payload.
+   * @param \Drupal\Core\Extension\ModuleHandlerInterface|null $module_handler
+   *   Invokes hook_orthodox_calendar_page_build_alter().
    */
   public function __construct(
     private readonly SaintLiturgicalTextPagePayloadBuilder $payloadBuilder,
-    private readonly ?CalendarMetadataBuilder $metadataBuilder = NULL,
-  ) {}
+    ?ModuleHandlerInterface $module_handler = NULL,
+  ) {
+    $this->moduleHandler = $module_handler;
+  }
 
   /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static(
+    return new self(
       $container->get('orthodox_calendar.saint_liturgical_text_page_payload_builder'),
-      $container->has('orthodox_calendar_algolia.metadata_builder')
-        ? $container->get('orthodox_calendar_algolia.metadata_builder')
-        : NULL,
+      $container->get('module_handler'),
     );
   }
 
@@ -57,6 +62,7 @@ final class CalendarSaintLiturgicalTextController extends ControllerBase {
     $build = $payload['render'];
     $build['#cache'] = $payload['cache'] + [
       'contexts' => [
+        'languages:language_interface',
         'url.path',
         'url.query_args:lang',
         'url.query_args:language',
@@ -67,20 +73,14 @@ final class CalendarSaintLiturgicalTextController extends ControllerBase {
       ],
     ];
 
-    if ($this->metadataBuilder !== NULL) {
-      $build['#attached']['html_head'] = $this->metadataBuilder->buildHtmlHeadAttachments(
-        $this->metadataBuilder->buildLiturgicalTextMetadata(
-          $year,
-          $month,
-          $day,
-          $payload['saint'],
-          $payload['metadata_title_text'] ?? $payload['text'],
-          $payload['metadata_text'],
-          $payload['active_language'],
-        ),
-        TRUE,
-      );
-    }
+    $context = [
+      'page' => 'liturgical_text',
+      'year' => $year,
+      'month' => $month,
+      'day' => $day,
+      'payload' => $payload,
+    ];
+    $this->moduleHandler?->alter('orthodox_calendar_page_build', $build, $context);
 
     return $build;
   }

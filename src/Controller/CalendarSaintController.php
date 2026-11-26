@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Drupal\orthodox_calendar\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
-use Drupal\orthodox_calendar_algolia\Service\CalendarMetadataBuilder;
+use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\Routing\UrlGeneratorInterface;
 use Drupal\orthodox_calendar\Service\SaintPagePayloadBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -20,23 +22,31 @@ final class CalendarSaintController extends ControllerBase {
    *
    * @param \Drupal\orthodox_calendar\Service\SaintPagePayloadBuilder $saintPagePayloadBuilder
    *   Builds the shared saint page payload.
-   * @param \Drupal\orthodox_calendar_algolia\Service\CalendarMetadataBuilder|null $metadataBuilder
-   *   Builds page metadata when the Algolia submodule is enabled.
+   * @param \Drupal\Core\Routing\UrlGeneratorInterface $urlGenerator
+   *   Generates language-aware URLs for carousel requests.
+   * @param \Drupal\Core\Language\LanguageManagerInterface $interfaceLanguageManager
+   *   Resolves the current interface language for generated URLs.
+   * @param \Drupal\Core\Extension\ModuleHandlerInterface|null $module_handler
+   *   Invokes hook_orthodox_calendar_page_build_alter().
    */
   public function __construct(
     private readonly SaintPagePayloadBuilder $saintPagePayloadBuilder,
-    private readonly ?CalendarMetadataBuilder $metadataBuilder = NULL,
-  ) {}
+    private readonly UrlGeneratorInterface $urlGenerator,
+    private readonly LanguageManagerInterface $interfaceLanguageManager,
+    ?ModuleHandlerInterface $module_handler = NULL,
+  ) {
+    $this->moduleHandler = $module_handler;
+  }
 
   /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static(
+    return new self(
       $container->get('orthodox_calendar.saint_page_payload_builder'),
-      $container->has('orthodox_calendar_algolia.metadata_builder')
-        ? $container->get('orthodox_calendar_algolia.metadata_builder')
-        : NULL,
+      $container->get('url_generator'),
+      $container->get('language_manager'),
+      $container->get('module_handler'),
     );
   }
 
@@ -61,35 +71,40 @@ final class CalendarSaintController extends ControllerBase {
       throw new NotFoundHttpException();
     }
 
+    // Saints inside the shared day collection all receive the same preload
+    // payload, so they share one cacheable URL. Only saints excluded from
+    // day navigation need the "current" argument, which asks the endpoint for
+    // a single-saint collection and forks the cache for that rare case.
+    $options = ['language' => $this->interfaceLanguageManager->getCurrentLanguage()];
+    if (empty($payload['in_day_collection'])) {
+      $options['query'] = ['current' => (string) $payload['saint']['id']];
+    }
+
     $build = $payload['render'];
     $build['#attached']['drupalSettings']['orthodoxCalendarSaintCarousel'] = [
       'mobileQuery' => '(max-width: 48rem)',
-      'dataUrl' => sprintf(
-        '/api/orthodox-calendar/day/%s/%s/%s/saints?current=%s',
-        $year,
-        $month,
-        $day,
-        rawurlencode((string) $payload['saint']['id']),
-      ),
+      'dataUrl' => $this->urlGenerator->generateFromRoute('orthodox_calendar.day_saints', [
+        'year' => $year,
+        'month' => $month,
+        'day' => $day,
+      ], $options),
       'currentSaintId' => $payload['saint']['id'],
     ];
     $build['#cache'] = $payload['cache'];
     $build['#cache']['contexts'] = array_values(array_unique([
       ...($payload['cache']['contexts'] ?? []),
       'url.path',
+      'languages:language_interface',
     ]));
 
-    if ($this->metadataBuilder !== NULL) {
-      $build['#attached']['html_head'] = $this->metadataBuilder->buildHtmlHeadAttachments(
-        $this->metadataBuilder->buildSaintMetadata(
-          $year,
-          $month,
-          $day,
-          $payload['metadata_saint'],
-          $payload['metadata_hymnography'],
-        )
-      );
-    }
+    $context = [
+      'page' => 'saint',
+      'year' => $year,
+      'month' => $month,
+      'day' => $day,
+      'payload' => $payload,
+    ];
+    $this->moduleHandler?->alter('orthodox_calendar_page_build', $build, $context);
 
     return $build;
   }

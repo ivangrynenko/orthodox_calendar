@@ -27,19 +27,11 @@ orthodox_calendar.day_saints:
     month: '\d{2}'
     day: '\d{2}'
 
-orthodox_calendar.linked_readings:
-  path: "/api/orthodox-calendar/readings"
-  defaults:
-    _controller: '\Drupal\orthodox_calendar\Controller\LinkedReadingController::lookup'
-  requirements:
-    # The repository evaluates every candidate as anonymous before output.
-    _access: 'TRUE'
-
 orthodox_calendar.today:
   path: "/orthodox-calendar"
   defaults:
     _controller: '\Drupal\orthodox_calendar\Controller\CalendarDayController::todayRedirectPage'
-    _title: "Православный календарь"
+    _title: "Orthodox Calendar"
   requirements:
     _permission: "access content"
   options:

@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\orthodox_calendar\Unit\Service;
 
-use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\ImmutableConfig;
+use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\Language\LanguageInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Routing\UrlGeneratorInterface;
 use Drupal\orthodox_calendar\Service\CalendarApiService;
-use Drupal\orthodox_calendar\Service\CalendarItemIdCollector;
 use Drupal\orthodox_calendar\Service\IconRenderResolver;
-use Drupal\orthodox_calendar\Service\LinkedReadingContextBuilder;
-use Drupal\orthodox_calendar\Service\LinkedReadingRepository;
 use Drupal\orthodox_calendar\Service\SaintHagiographyLabelResolver;
 use Drupal\orthodox_calendar\Service\SaintPagePayloadBuilder;
 use Drupal\orthodox_calendar\Service\SaintPagePublicationPolicy;
@@ -20,10 +19,9 @@ use Drupal\orthodox_calendar\Service\SaintPageUrlBuilder;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
-use Psr\Log\LoggerInterface;
 
 /**
- * Tests the SaintPagePayloadBuilder service.
+ * Tests SaintPagePayloadBuilder.
  */
 #[CoversClass(SaintPagePayloadBuilder::class)]
 #[Group('orthodox_calendar')]
@@ -34,8 +32,11 @@ final class SaintPagePayloadBuilderTest extends UnitTestCase {
    */
   public function testBuildSaintPageCollectionOrdersOnlyMeaningfulSaints(): void {
     $calendarApi = $this->createMock(CalendarApiService::class);
+    $calendarApi->method('normalizeRequestedLanguage')
+      ->with('en')
+      ->willReturn('en');
     $calendarApi->method('getDayData')
-      ->with('2030', '01', '15')
+      ->with('2030', '01', '15', 'en')
       ->willReturn([
         'dayOfWeek' => 'Вторник',
         'julianDate' => '2030-01-02',
@@ -68,7 +69,7 @@ final class SaintPagePayloadBuilderTest extends UnitTestCase {
         ],
       ]);
     $calendarApi->method('getHymnographyByIds')
-      ->with(['feast-1', 'saint-20', 'empty-19', 'saint-18', 'icon-17'])
+      ->with(['feast-1', 'saint-20', 'empty-19', 'saint-18', 'icon-17'], 'en')
       ->willReturn([
         'feast-1' => ['content' => 'ignored'],
         'saint-20' => ['troparia' => [['texts' => ['cu' => 'Поздний святой']]]],
@@ -89,10 +90,15 @@ final class SaintPagePayloadBuilderTest extends UnitTestCase {
     $iconRenderResolver->method('resolveRelativeUrls')
       ->willReturn([]);
 
+    $language = $this->createMock(LanguageInterface::class);
+    $language->method('getId')->willReturn('en');
+    $languageManager = $this->createMock(LanguageManagerInterface::class);
+    $languageManager->method('getCurrentLanguage')->willReturn($language);
     $builder = $this->createBuilder(
       $calendarApi,
       $publicationPolicy,
       $iconRenderResolver,
+      $languageManager,
     );
 
     $collection = $builder->buildSaintPageCollection('2030', '01', '15', 'saint-20');
@@ -103,37 +109,30 @@ final class SaintPagePayloadBuilderTest extends UnitTestCase {
       ['saint-18', 'saint-20', 'icon-17'],
       array_column($collection['saints'], 'id')
     );
-    $readingHeadingIds = array_column(
-      array_column($collection['saints'], 'render'),
-      '#linked_reading_heading_id',
-    );
-    $this->assertCount(3, array_unique($readingHeadingIds));
-    foreach ($collection['saints'] as $index => $saint) {
-      $this->assertMatchesRegularExpression(
-        '/^orthodox-calendar-saint-readings-title-[a-f0-9]{64}$/',
-        $readingHeadingIds[$index],
-      );
-      $this->assertStringNotContainsString($saint['id'], $readingHeadingIds[$index]);
-    }
-    $this->assertSame(
-      'orthodox-calendar-saint-readings-title-' . hash('sha256', 'saint-18'),
-      $readingHeadingIds[0],
-    );
     $this->assertSame(
       '/orthodox-calendar/2030/01/15/saint/saint-18',
       $collection['saints'][0]['url']
     );
     $this->assertSame(
-      ['orthodox_calendar:data', 'orthodox_calendar:month:2030:01', 'orthodox_calendar:icons'],
+      [
+        'orthodox_calendar:data',
+        'config:orthodox_calendar.settings',
+        'orthodox_calendar:month:2030:01',
+        'orthodox_calendar:icons',
+      ],
       $collection['cache']['tags']
     );
-    $this->assertSame(86400, $collection['cache']['max-age']);
+    $this->assertSame(900, $collection['cache']['max-age']);
   }
 
   /**
-   * Verifies collection falls back to the first saint when current is unknown.
+   * Verifies unknown current saints are rejected instead of cached.
+   *
+   * An unknown value used to return the full collection, so any arbitrary
+   * query argument could store another copy of a multi-megabyte payload under
+   * its own cache entry.
    */
-  public function testBuildSaintPageCollectionFallsBackToFirstSaint(): void {
+  public function testBuildSaintPageCollectionRejectsUnknownCurrentSaint(): void {
     $calendarApi = $this->createMock(CalendarApiService::class);
     $calendarApi->method('getDayData')
       ->with('2030', '01', '15')
@@ -173,122 +172,11 @@ final class SaintPagePayloadBuilderTest extends UnitTestCase {
       $this->createMock(IconRenderResolver::class),
     );
 
-    $collection = $builder->buildSaintPageCollection('2030', '01', '15', 'missing');
-
+    $this->assertNull($builder->buildSaintPageCollection('2030', '01', '15', 'missing'));
+    // A request without the argument still returns the shared collection.
+    $collection = $builder->buildSaintPageCollection('2030', '01', '15', '');
     $this->assertNotNull($collection);
     $this->assertSame('saint-1', $collection['currentSaintId']);
-  }
-
-  /**
-   * Verifies the links-only collection does not query linked readings.
-   */
-  public function testBuildSaintPageLinksCollectionSkipsLinkedReadings(): void {
-    $calendarApi = $this->createMock(CalendarApiService::class);
-    $calendarApi->method('getDayData')
-      ->with('2030', '01', '15')
-      ->willReturn([
-        'dayOfWeek' => 'Вторник',
-        'saints' => [
-          [
-            'id' => 'saint-1',
-            'name' => 'Святой первый',
-            'typeId' => 18,
-          ],
-        ],
-      ]);
-    $calendarApi->method('getHymnographyByIds')
-      ->with(['saint-1'])
-      ->willReturn([
-        'saint-1' => ['troparia' => [['texts' => ['cu' => 'Первый']]]],
-      ]);
-    $calendarApi->method('cacheTag')->willReturn('orthodox_calendar:data');
-
-    $publicationPolicy = $this->createMock(SaintPagePublicationPolicy::class);
-    $publicationPolicy->method('requestCanViewSaintPage')->willReturn(TRUE);
-    $publicationPolicy->method('hasMeaningfulContent')->willReturn(TRUE);
-
-    $repository = $this->createMock(LinkedReadingRepository::class);
-    $repository->expects($this->never())->method('findByCalendarIds');
-    $linkedReadingContextBuilder = new LinkedReadingContextBuilder(
-      new CalendarItemIdCollector(),
-      $repository,
-      $this->createMock(LoggerInterface::class),
-    );
-    $builder = $this->createBuilder(
-      $calendarApi,
-      $publicationPolicy,
-      $this->createMock(IconRenderResolver::class),
-      $linkedReadingContextBuilder,
-    );
-
-    $collection = $builder->buildSaintPageLinksCollection('2030', '01', '15');
-
-    $this->assertNotNull($collection);
-    $this->assertSame(['saint-1'], array_column($collection['saints'], 'id'));
-  }
-
-  /**
-   * Verifies sidebar payloads do not query linked readings.
-   */
-  public function testBuildSaintSidebarPayloadSkipsLinkedReadings(): void {
-    $calendarApi = $this->createMock(CalendarApiService::class);
-    $calendarApi->method('getDayData')
-      ->with('2030', '01', '15')
-      ->willReturn([
-        'dayOfWeek' => 'Вторник',
-        'saints' => [
-          [
-            'id' => 'saint-1',
-            'name' => 'Святой первый',
-            'typeId' => 18,
-          ],
-        ],
-      ]);
-    $calendarApi->method('getHymnographyByIds')
-      ->with(['saint-1'])
-      ->willReturn([
-        'saint-1' => ['troparia' => [['texts' => ['cu' => 'Первый']]]],
-      ]);
-    $calendarApi->method('cacheTag')->willReturn('orthodox_calendar:data');
-
-    $publicationPolicy = $this->createMock(SaintPagePublicationPolicy::class);
-    $publicationPolicy->method('requestCanViewSaintPage')->willReturn(TRUE);
-    $publicationPolicy->method('hasMeaningfulContent')->willReturn(TRUE);
-
-    $repository = $this->createMock(LinkedReadingRepository::class);
-    $repository->expects($this->once())
-      ->method('findByCalendarIds')
-      ->with(['saint-1'])
-      ->willReturn([
-        'groups' => [
-          [
-            'calendarId' => 'saint-1',
-            'items' => [
-              ['id' => 'node-1', 'title' => 'Чтение', 'url' => '/node/1'],
-            ],
-          ],
-        ],
-        'cacheability' => (new CacheableMetadata())->setCacheTags(['node:1']),
-      ]);
-    $linkedReadingContextBuilder = new LinkedReadingContextBuilder(
-      new CalendarItemIdCollector(),
-      $repository,
-      $this->createMock(LoggerInterface::class),
-    );
-    $builder = $this->createBuilder(
-      $calendarApi,
-      $publicationPolicy,
-      $this->createMock(IconRenderResolver::class),
-      $linkedReadingContextBuilder,
-    );
-
-    $sidebarPayload = $builder->buildSaintSidebarPayload('2030', '01', '15', 'saint-1');
-    $fullPayload = $builder->buildSaintPage('2030', '01', '15', 'saint-1');
-
-    $this->assertNotNull($sidebarPayload);
-    $this->assertSame([], $sidebarPayload['linked_reading_groups']);
-    $this->assertNotNull($fullPayload);
-    $this->assertSame(['node-1'], array_column($fullPayload['linked_reading_groups'][0]['items'], 'id'));
   }
 
   /**
@@ -433,8 +321,89 @@ final class SaintPagePayloadBuilderTest extends UnitTestCase {
     $payload = $builder->buildSaintPage('2030', '02', '15', 'saint-10');
 
     $this->assertNotNull($payload);
-    $this->assertSame('Полное житие 1', $payload['hagiography_full_items'][0]['summary_label']);
-    $this->assertSame('Полное житие 2', $payload['hagiography_full_items'][1]['summary_label']);
+    $this->assertSame('Full Life 1', $payload['hagiography_full_items'][0]['summary_label']);
+    $this->assertSame('Full Life 2', $payload['hagiography_full_items'][1]['summary_label']);
+  }
+
+  /**
+   * Verifies links and sidebar projections never invoke context extensions.
+   */
+  public function testLinksAndSidebarProjectionsSkipContextAlter(): void {
+    $moduleHandler = $this->createMock(ModuleHandlerInterface::class);
+    $moduleHandler->expects($this->never())->method('alter');
+    $builder = $this->createBuilder(
+      $this->createSingleSaintCalendarApi(),
+      $this->createViewablePolicy(),
+      $this->createMock(IconRenderResolver::class),
+      moduleHandler: $moduleHandler,
+    );
+
+    $collection = $builder->buildSaintPageLinksCollection('2030', '01', '15');
+    $sidebarPayload = $builder->buildSaintSidebarPayload('2030', '01', '15', 'saint-1');
+
+    $this->assertSame(['saint-1'], array_column($collection['saints'], 'id'));
+    $this->assertSame([], $sidebarPayload['additional_sections']);
+  }
+
+  /**
+   * Verifies full saint pages render sections added through the context alter.
+   */
+  public function testBuildSaintPageRendersSectionsFromContextAlter(): void {
+    $moduleHandler = $this->createMock(ModuleHandlerInterface::class);
+    $moduleHandler->expects($this->once())
+      ->method('alter')
+      ->with('orthodox_calendar_saint_page_context', $this->callback(
+        static fn (array $context): bool => $context['label_context_by_id'] === ['saint-1' => 'saint']
+          && $context['saint_sections'] === [],
+      ))
+      ->willReturnCallback(static function (string $type, array &$context): void {
+        $context['saint_sections']['saint-1']['example'] = ['#markup' => 'Example'];
+        $context['cache']['tags'][] = 'node_list';
+      });
+    $builder = $this->createBuilder(
+      $this->createSingleSaintCalendarApi(),
+      $this->createViewablePolicy(),
+      $this->createMock(IconRenderResolver::class),
+      moduleHandler: $moduleHandler,
+    );
+
+    $payload = $builder->buildSaintPage('2030', '01', '15', 'saint-1');
+
+    $this->assertSame(['example' => ['#markup' => 'Example']], $payload['render']['#additional_sections']);
+    $this->assertContains('node_list', $payload['cache']['tags']);
+  }
+
+  /**
+   * Creates a calendar API mock with one saint that has hymnography.
+   */
+  private function createSingleSaintCalendarApi(): CalendarApiService {
+    $calendarApi = $this->createMock(CalendarApiService::class);
+    $calendarApi->method('getDayData')
+      ->with('2030', '01', '15')
+      ->willReturn([
+        'dayOfWeek' => 'Вторник',
+        'saints' => [
+          ['id' => 'saint-1', 'name' => 'Святой первый', 'typeId' => 18],
+        ],
+      ]);
+    $calendarApi->method('getHymnographyByIds')
+      ->willReturn([
+        'saint-1' => ['troparia' => [['texts' => ['cu' => 'Первый']]]],
+      ]);
+    $calendarApi->method('cacheTag')->willReturn('orthodox_calendar:data');
+
+    return $calendarApi;
+  }
+
+  /**
+   * Creates a publication policy that allows the saint page.
+   */
+  private function createViewablePolicy(): SaintPagePublicationPolicy {
+    $publicationPolicy = $this->createMock(SaintPagePublicationPolicy::class);
+    $publicationPolicy->method('requestCanViewSaintPage')->willReturn(TRUE);
+    $publicationPolicy->method('hasMeaningfulContent')->willReturn(TRUE);
+
+    return $publicationPolicy;
   }
 
   /**
@@ -444,7 +413,8 @@ final class SaintPagePayloadBuilderTest extends UnitTestCase {
     CalendarApiService $calendarApi,
     SaintPagePublicationPolicy $publicationPolicy,
     IconRenderResolver $iconRenderResolver,
-    ?LinkedReadingContextBuilder $linkedReadingContextBuilder = NULL,
+    ?LanguageManagerInterface $languageManager = NULL,
+    ?ModuleHandlerInterface $moduleHandler = NULL,
   ): SaintPagePayloadBuilder {
     return new SaintPagePayloadBuilder(
       $calendarApi,
@@ -454,9 +424,8 @@ final class SaintPagePayloadBuilderTest extends UnitTestCase {
       new SaintPageUrlBuilder($this->createUrlGenerator()),
       $this->createUrlGenerator(),
       $this->createConfigFactory(),
-      NULL,
-      NULL,
-      $linkedReadingContextBuilder,
+      languageManager: $languageManager,
+      moduleHandler: $moduleHandler,
     );
   }
 
@@ -501,7 +470,7 @@ final class SaintPagePayloadBuilderTest extends UnitTestCase {
           default => '/generated-url',
         };
 
-        return !empty($options['absolute']) ? 'https://example.test' . $path : $path;
+        return empty($options['absolute']) ? $path : 'https://example.test' . $path;
       });
 
     return $urlGenerator;

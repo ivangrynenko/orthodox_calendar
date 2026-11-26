@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Drupal\orthodox_calendar\Controller;
+namespace Drupal\orthodox_calendar_linked_readings\Controller;
 
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Controller\ControllerBase;
-use Drupal\orthodox_calendar\Service\LinkedReadingRepository;
+use Drupal\orthodox_calendar_linked_readings\Service\LinkedReadingRepository;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -24,7 +24,7 @@ final class LinkedReadingController extends ControllerBase {
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static($container->get('orthodox_calendar.linked_reading_repository'));
+    return new static($container->get('orthodox_calendar_linked_readings.repository'));
   }
 
   /**

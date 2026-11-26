@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Drupal\Tests\orthodox_calendar\Unit\Service;
+namespace Drupal\Tests\orthodox_calendar_linked_readings\Unit\Service;
 
-use Drupal\orthodox_calendar\Service\CalendarItemIdCollector;
+use Drupal\orthodox_calendar_linked_readings\Service\CalendarItemIdCollector;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
@@ -13,7 +13,7 @@ use PHPUnit\Framework\Attributes\Group;
  * Tests the calendar item ID collector.
  */
 #[CoversClass(CalendarItemIdCollector::class)]
-#[Group('orthodox_calendar')]
+#[Group('orthodox_calendar_linked_readings')]
 final class CalendarItemIdCollectorTest extends UnitTestCase {
 
   /**

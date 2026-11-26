@@ -1,0 +1,21 @@
+{#
+/**
+ * @file
+ * Displays site readings linked to one saint or feast on its saint page.
+ *
+ * Available variables:
+ * - items: Reading links, each with id, title and url.
+ * - label: Section heading.
+ * - heading_id: Stable, opaque HTML ID for the section heading.
+ */
+#}
+{% if items %}
+  <section class="orthodox-calendar-linked-readings" aria-labelledby="{{ heading_id }}">
+    <h2 id="{{ heading_id }}">{{ label }}</h2>
+    <ul>
+      {% for item in items %}
+        <li><a href="{{ item.url }}">{{ item.title }}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
