@@ -45,7 +45,7 @@
     <div class="icon-gallery icon-gallery--hero{{ is_single ? ' icon-gallery--single' : '' }} js-orthodox-icon-gallery" role="region" aria-label="{{ label }}">
       <div class="icon-gallery__track-shell">
         {% if not is_single %}
-          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--left js-orthodox-icon-gallery-arrow-left" aria-label="{{ 'Прокрутить влево'|t }}">
+          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--left js-orthodox-icon-gallery-arrow-left" aria-label="{{ 'Scroll left'|t }}">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
           </button>
         {% endif %}
@@ -62,7 +62,7 @@
                 data-viewer-src="{{ item.viewer_url }}"
                 data-title="{{ card_name }}"
                 data-tooltip="{{ card_name }}"
-                aria-label="{{ 'Открыть: @name'|t({'@name': card_name}) }}"
+                aria-label="{{ 'Open: @name'|t({'@name': card_name}) }}"
               >
                 <span class="icon-card__image-wrap">
                   <img src="{{ item.icon_url }}" alt="" loading="lazy" decoding="async">
@@ -73,7 +73,7 @@
         </div>
 
         {% if not is_single %}
-          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--right js-orthodox-icon-gallery-arrow-right" aria-label="{{ 'Прокрутить вправо'|t }}">
+          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--right js-orthodox-icon-gallery-arrow-right" aria-label="{{ 'Scroll right'|t }}">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 6 15 12 9 18"/></svg>
           </button>
         {% endif %}
@@ -82,8 +82,8 @@
   {% endif %}
 {% endmacro %}
 {% macro render_icon_viewer() %}
-  <div class="icon-viewer js-orthodox-icon-viewer" hidden role="dialog" aria-modal="true" aria-label="{{ 'Просмотр иконы'|t }}">
-    <button type="button" class="icon-viewer__close js-orthodox-icon-viewer-close" aria-label="{{ 'Закрыть'|t }}">
+  <div class="icon-viewer js-orthodox-icon-viewer" hidden role="dialog" aria-modal="true" aria-label="{{ 'Icon viewer'|t }}">
+    <button type="button" class="icon-viewer__close js-orthodox-icon-viewer-close" aria-label="{{ 'Close'|t }}">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <line x1="18" y1="6" x2="6" y2="18"></line>
         <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -104,10 +104,10 @@
           </div>
         </div>
       </div>
-      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--left js-orthodox-icon-viewer-prev" aria-label="{{ 'Предыдущая икона'|t }}">
+      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--left js-orthodox-icon-viewer-prev" aria-label="{{ 'Previous icon'|t }}">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
       </button>
-      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--right js-orthodox-icon-viewer-next" aria-label="{{ 'Следующая икона'|t }}">
+      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--right js-orthodox-icon-viewer-next" aria-label="{{ 'Next icon'|t }}">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 6 15 12 9 18"/></svg>
       </button>
     </div>
@@ -133,7 +133,7 @@
   <div class="orthodox-calendar-day-page__decor" aria-hidden="true"></div>
 
   <div class="orthodox-calendar-day-title orthodox-calendar-liturgical-text__title-block">
-    <div class="orthodox-calendar-day-title__text">{{ 'Православный календарь'|t }}</div>
+    <div class="orthodox-calendar-day-title__text">{{ 'Orthodox Calendar'|t }}</div>
     <svg class="orthodox-calendar-day-title__ornament" viewBox="0 0 500 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
       <line x1="0" y1="15" x2="190" y2="15" stroke="#B8860B" stroke-width="0.5" opacity="0.5" />
       <line x1="310" y1="15" x2="500" y2="15" stroke="#B8860B" stroke-width="0.5" opacity="0.5" />
@@ -154,26 +154,23 @@
 
   <header class="orthodox-calendar-liturgical-text__header">
     <div class="orthodox-calendar-liturgical-text__toolbar">
-      <a class="orthodox-calendar-saint-page__back-link orthodox-calendar-liturgical-text__back-link" href="{{ back_url }}" rel="prev" target="_self" aria-label="{{ 'Назад к @name'|t({'@name': saint.name}) }}">
+      <a class="orthodox-calendar-saint-page__back-link orthodox-calendar-liturgical-text__back-link" href="{{ back_url }}" rel="prev" target="_self" aria-label="{{ 'Back to @name'|t({'@name': saint.name}) }}">
         <svg class="orthodox-calendar-saint-page__back-chevron" viewBox="0 0 16 16" aria-hidden="true"><polyline points="10 3 5 8 10 13" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="orthodox-calendar-saint-page__back-link-text orthodox-calendar-saint-page__back-link-text--desktop">{{ 'Назад к святому'|t }}</span>
-        <span class="orthodox-calendar-saint-page__back-link-text orthodox-calendar-saint-page__back-link-text--mobile">{{ 'Назад'|t }}</span>
+        <span class="orthodox-calendar-saint-page__back-link-text orthodox-calendar-saint-page__back-link-text--desktop">{{ 'Back to the saint'|t }}</span>
+        <span class="orthodox-calendar-saint-page__back-link-text orthodox-calendar-saint-page__back-link-text--mobile">{{ 'Back'|t }}</span>
       </a>
 
       <div class="orthodox-calendar-liturgical-text__toolbar-controls">
-        <div class="orthodox-calendar-liturgical-text__font-size-switcher js-orthodox-liturgical-font-size-switcher" role="group" aria-label="{{ 'Размер шрифта'|t }}">
+        <div class="orthodox-calendar-liturgical-text__font-size-switcher js-orthodox-liturgical-font-size-switcher" role="group" aria-label="{{ 'Font size'|t }}">
           {% for font_size in ['1', '2', '3'] %}
-            <button class="orthodox-calendar-liturgical-text__font-size-button js-orthodox-liturgical-font-size-button{% if font_size == active_font_size|default('1') %} is-active{% endif %}" type="button" data-font-size="{{ font_size }}" aria-pressed="{{ font_size == active_font_size|default('1') ? 'true' : 'false' }}" aria-label="{{ 'Размер шрифта @size'|t({'@size': font_size}) }}">А</button>
-            {% if not loop.last %}
-              <span class="orthodox-calendar-liturgical-text__control-separator" aria-hidden="true">|</span>
-            {% endif %}
+            <button class="orthodox-calendar-liturgical-text__font-size-button js-orthodox-liturgical-font-size-button{% if font_size == active_font_size|default('1') %} is-active{% endif %}" type="button" data-font-size="{{ font_size }}" aria-pressed="{{ font_size == active_font_size|default('1') ? 'true' : 'false' }}" aria-label="{{ 'Font size @size'|t({'@size': font_size}) }}">А</button>
           {% endfor %}
         </div>
       </div>
 
       <div class="orthodox-calendar-liturgical-text__reader-controls">
         {% if languages|length > 1 %}
-          <div class="orthodox-calendar-liturgical-text__language-switcher js-orthodox-liturgical-language-switcher" role="group" aria-label="{{ 'Выбор языка'|t }}">
+          <div class="orthodox-calendar-liturgical-text__language-switcher js-orthodox-liturgical-language-switcher" role="group" aria-label="{{ 'Choose language'|t }}">
             {% for language in languages %}
               <button class="orthodox-calendar-liturgical-text__language-button js-orthodox-liturgical-language-button{% if language.active %} is-active{% endif %}" type="button" data-language="{{ language.code }}" aria-pressed="{{ language.active ? 'true' : 'false' }}" aria-label="{{ language.name }}">{{ language.label }}</button>
               {% if not loop.last %}
@@ -205,14 +202,14 @@
     </div>
 
     {% if text.tone %}
-      <div class="orthodox-calendar-liturgical-text__tone js-orthodox-liturgical-language-tone">{{ 'Глас @tone'|t({'@tone': text.tone}) }}</div>
+      <div class="orthodox-calendar-liturgical-text__tone js-orthodox-liturgical-language-tone">{{ 'Tone @tone'|t({'@tone': text.tone}, {'context': 'Liturgical text'}) }}</div>
     {% else %}
       <div class="orthodox-calendar-liturgical-text__tone js-orthodox-liturgical-language-tone" hidden></div>
     {% endif %}
 
     {% if icon_items %}
       <div class="orthodox-calendar-liturgical-text__icons">
-        {{ _self.render_icon_gallery(icon_items, 'saint-liturgical-text-detail', 'Галерея икон святого'|t, saint.name) }}
+        {{ _self.render_icon_gallery(icon_items, 'saint-liturgical-text-detail', 'Saint’s icon gallery'|t, saint.name) }}
       </div>
     {% endif %}
   </header>
@@ -220,7 +217,7 @@
   <div class="orthodox-calendar-liturgical-text__layout">
     <div class="orthodox-calendar-liturgical-text__body" itemprop="articleBody">
       {% for language_code, variant in language_variants %}
-        {% set variant_tone_label = variant.text.tone ? 'Глас @tone'|t({'@tone': variant.text.tone}) : '' %}
+        {% set variant_tone_label = variant.text.tone ? 'Tone @tone'|t({'@tone': variant.text.tone}, {'context': 'Liturgical text'}) : '' %}
         <div class="orthodox-calendar-liturgical-text__language-panel js-orthodox-liturgical-language-panel" data-language="{{ language_code }}" data-title="{{ variant.text.title }}" data-label="{{ variant.text.label }}" data-tone-label="{{ variant_tone_label }}" lang="{{ variant.html_lang|default(language_code) }}"{% if language_code != active_language %} hidden{% endif %}>
           {% if variant.toc.items %}
             {% set toc_title_id = 'orthodox-calendar-liturgical-' ~ language_code ~ '-toc-title' %}

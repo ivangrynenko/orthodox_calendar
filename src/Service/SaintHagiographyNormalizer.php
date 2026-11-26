@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\orthodox_calendar\Service;
 
+use Drupal\Component\Utility\Xss;
+
 /**
  * Normalizes saint hagiography variants.
  */
@@ -266,7 +268,7 @@ final class SaintHagiographyNormalizer {
    * Sanitizes hagiography HTML to a strict allowlist.
    */
   private function sanitizeHtml(string $html): string {
-    return trim((string) call_user_func('Drupal\Component\Utility\Xss::filter', $html, [
+    return trim((string) call_user_func(Xss::class . '::filter', $html, [
       'a',
       'p',
       'br',

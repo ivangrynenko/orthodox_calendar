@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\orthodox_calendar\Service;
 
+use Symfony\Component\HttpFoundation\Request;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\GeneratedUrl;
@@ -18,7 +19,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * @SuppressWarnings(PHPMD.ExcessiveClassLength)
  * @SuppressWarnings(PHPMD.TooManyMethods)
  */
-final class SaintLiturgicalTextPagePayloadBuilder {
+final readonly class SaintLiturgicalTextPagePayloadBuilder {
 
   use AccessibleIconNameBuilderTrait;
 
@@ -81,12 +82,13 @@ final class SaintLiturgicalTextPagePayloadBuilder {
    * Creates a new saint liturgical text payload builder.
    */
   public function __construct(
-    private readonly CalendarApiService $calendarApi,
-    private readonly IconRenderResolver $iconRenderResolver,
-    private readonly UrlGeneratorInterface $urlGenerator,
-    private readonly ConfigFactoryInterface $configFactory,
-    private readonly RequestStack $requestStack,
-    private readonly ?LiturgicalTextRowNormalizer $liturgicalTextRowNormalizer = NULL,
+    private CalendarApiService $calendarApi,
+    private IconRenderResolver $iconRenderResolver,
+    private UrlGeneratorInterface $urlGenerator,
+    private ConfigFactoryInterface $configFactory,
+    private RequestStack $requestStack,
+    private ?LiturgicalTextRowNormalizer $liturgicalTextRowNormalizer = NULL,
+    private ?SaintPagePublicationPolicy $publicationPolicy = NULL,
   ) {}
 
   /**
@@ -103,6 +105,13 @@ final class SaintLiturgicalTextPagePayloadBuilder {
     string $textType,
     string $textNumber,
   ): ?array {
+    if (
+      $this->publicationPolicy instanceof SaintPagePublicationPolicy
+      && !$this->publicationPolicy->requestCanViewSaintPage()
+    ) {
+      return NULL;
+    }
+
     $context = $this->buildPageContext($year, $month, $day, $saintId, $textType);
     if ($context === NULL) {
       return NULL;
@@ -265,7 +274,7 @@ final class SaintLiturgicalTextPagePayloadBuilder {
       return NULL;
     }
 
-    $currentDate = new \DateTimeImmutable("$year-$month-$day", $this->getSiteTimezone());
+    $currentDate = new \DateTimeImmutable(sprintf('%s-%s-%s', $year, $month, $day), $this->getSiteTimezone());
     $oldStyle = '';
     if (!empty($dayData['julianDate'])) {
       $julianDate = new \DateTimeImmutable((string) $dayData['julianDate'], $this->getSiteTimezone());
@@ -288,12 +297,22 @@ final class SaintLiturgicalTextPagePayloadBuilder {
       'cache' => [
         'tags' => [
           $this->calendarApi->cacheTag(),
-          "orthodox_calendar:month:{$year}:{$month}",
+          'config:orthodox_calendar.settings',
+          sprintf('orthodox_calendar:month:%s:%s', $year, $month),
           IconRegistryRepository::ICON_CACHE_TAG,
         ],
-        'max-age' => 86400,
+        'max-age' => $this->getDayCacheMaxAge(),
       ],
     ];
+  }
+
+  /**
+   * Returns the shared day-cache lifetime with a mock-safe fallback.
+   */
+  private function getDayCacheMaxAge(): int {
+    $maxAge = $this->calendarApi->getDayCacheMaxAge(time());
+
+    return $maxAge > 0 ? $maxAge : CalendarApiService::DAY_CACHE_TTL;
   }
 
   /**
@@ -548,7 +567,7 @@ final class SaintLiturgicalTextPagePayloadBuilder {
    */
   private function getRequestedLanguage(): ?string {
     $request = $this->requestStack->getCurrentRequest();
-    if ($request === NULL) {
+    if (!$request instanceof Request) {
       return NULL;
     }
 
@@ -589,7 +608,7 @@ final class SaintLiturgicalTextPagePayloadBuilder {
    */
   private function getRequestedFontSize(): string {
     $request = $this->requestStack->getCurrentRequest();
-    if ($request === NULL) {
+    if (!$request instanceof Request) {
       return '1';
     }
 
@@ -788,8 +807,8 @@ final class SaintLiturgicalTextPagePayloadBuilder {
         'name' => $saintName,
         'icon_caption' => $saintName,
         'accessible_name' => $accessibleName,
-        'icon_url' => (string) ($variant['icon_url'] ?? ''),
-        'viewer_url' => (string) ($variant['viewer_url'] ?? ''),
+        'icon_url' => $variant['icon_url'],
+        'viewer_url' => $variant['viewer_url'],
       ];
     }
 
@@ -859,6 +878,10 @@ final class SaintLiturgicalTextPagePayloadBuilder {
    * Builds a same-origin proxy URL for one API icon.
    */
   private function buildIconProxyUrl(array $icon, string $saintId): string {
+    if (!preg_match('/^[A-Za-z0-9_-]+$/', $saintId)) {
+      return '';
+    }
+
     $path = trim((string) ($icon['path'] ?? ''));
     if ($path === '') {
       $urlPath = parse_url(trim((string) ($icon['url'] ?? '')), \PHP_URL_PATH);
@@ -1430,11 +1453,11 @@ final class SaintLiturgicalTextPagePayloadBuilder {
       $html = preg_replace_callback(
         '/<p(?P<attributes>[^>]*)>(?P<prefix>\s*)(?P<opening>[^<]*)/u',
         function (array $matches): string {
-          $opening = (string) $matches['opening'];
+          $opening = $matches['opening'];
           $class = $this->startsWithRejoice($opening)
             ? 'orthodox-calendar-liturgical-text__red-initial'
             : 'orthodox-calendar-liturgical-text__red-dropcap';
-          $attributes = $this->appendHtmlClass((string) $matches['attributes'], $class);
+          $attributes = $this->appendHtmlClass($matches['attributes'], $class);
 
           return '<p' . $attributes . '>' . $matches['prefix'] . $opening;
         },
@@ -1447,7 +1470,7 @@ final class SaintLiturgicalTextPagePayloadBuilder {
       '/<p(?P<attributes>[^>]*)>(?P<prefix>\s*)(?P<opening>Р\p{M}*а\p{M}*д\p{M}*[уꙋ]\p{M}*й\p{M}*с\p{M}*[яѧ]\p{M}*)/u',
       function (array $matches): string {
         $attributes = $this->appendHtmlClass(
-          (string) $matches['attributes'],
+          $matches['attributes'],
           'orthodox-calendar-liturgical-text__red-initial'
         );
 
@@ -1497,12 +1520,12 @@ final class SaintLiturgicalTextPagePayloadBuilder {
       return rtrim($attributes) . ' class="' . $class . '"';
     }
 
-    $classes = preg_split('/\s+/', trim((string) $matches['classes'])) ?: [];
+    $classes = preg_split('/\s+/', trim($matches['classes'])) ?: [];
     if (in_array($class, $classes, TRUE)) {
       return $attributes;
     }
 
-    $updatedClasses = trim((string) $matches['classes'] . ' ' . $class);
+    $updatedClasses = trim($matches['classes'] . ' ' . $class);
 
     // Build the replacement via a callback so "$" or "\" sequences in the
     // class value are never interpreted as backreferences.
@@ -1554,7 +1577,7 @@ final class SaintLiturgicalTextPagePayloadBuilder {
       '12' => 'декабря',
     ];
 
-    return $date->format('j') . ' ' . ($months[$date->format('m')] ?? '');
+    return $date->format('j') . ' ' . $months[$date->format('m')];
   }
 
   /**
