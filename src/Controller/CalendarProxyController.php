@@ -132,6 +132,9 @@ final class CalendarProxyController extends ControllerBase {
         // Pin the request to the configured API host: do not follow redirects
         // that could be used to reach internal addresses.
         'allow_redirects' => FALSE,
+        // Stream the body so the size limit applies during the transfer
+        // instead of after Guzzle has buffered the whole response.
+        'stream' => TRUE,
       ]);
     }
     catch (\Throwable) {
@@ -140,11 +143,13 @@ final class CalendarProxyController extends ControllerBase {
 
     $statusCode = $apiResponse->getStatusCode();
     if ($statusCode >= 400) {
+      $apiResponse->getBody()->close();
       return new Response('Icon not available.', 404);
     }
 
     $contentType = strtolower(trim(explode(';', $apiResponse->getHeaderLine('Content-Type'))[0] ?? ''));
     if (!in_array($contentType, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], TRUE)) {
+      $apiResponse->getBody()->close();
       return new Response('Invalid icon response.', 502);
     }
 
@@ -164,14 +169,18 @@ final class CalendarProxyController extends ControllerBase {
   }
 
   /**
-   * Reads an icon response without allowing an unbounded memory allocation.
+   * Reads a streamed icon response, stopping once it exceeds the size limit.
+   *
+   * @return string|null
+   *   The body, or NULL when the declared or actual size is over the limit.
    */
   private function readBoundedIconBody(ResponseInterface $apiResponse): ?string {
+    $body = $apiResponse->getBody();
     if ((int) $apiResponse->getHeaderLine('Content-Length') > self::MAX_ICON_BYTES) {
+      $body->close();
       return NULL;
     }
 
-    $body = $apiResponse->getBody();
     $contents = '';
     while (!$body->eof()) {
       $remaining = self::MAX_ICON_BYTES - strlen($contents);
@@ -181,9 +190,11 @@ final class CalendarProxyController extends ControllerBase {
       }
       $contents .= $chunk;
       if (strlen($contents) > self::MAX_ICON_BYTES) {
+        $body->close();
         return NULL;
       }
     }
+    $body->close();
 
     return $contents;
   }
