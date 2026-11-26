@@ -13,13 +13,19 @@
  *   - fasting: Fasting information (isFasting, type, description).
  *   - memorial: Memorial day data (label).
  *   - saints: Array of saint objects (name).
- * - saint_groups: Ordered saint groups: [{ type_id, saints }].
+ * - saint_groups: Ordered saint groups: [{ type_id, saints }]. A saints
+ *   entry with is_group holds joint commemoration members (name,
+ *   details_url, separator) rendered inline on one line.
  * - banner_saint_items: Saint items rendered inside the gold banner.
  * - pentecost_week_banner_title: Pentecost-cycle week title for the gold banner.
  * - border_feast_titles: Prefeast/postfeast/leave-taking labels extracted from saints.
  * - feast_icon_items: Prepared feast icon items.
  * - theotokos_icon_items: Prepared Theotokos icon items.
  * - saint_icon_items: Prepared saint icon items.
+ * - additional_sections: Render arrays added by other modules through
+ *   hook_orthodox_calendar_page_build_alter(), rendered after the galleries.
+ * - calendar_block: Month calendar block, present only when the
+ *   "day_page_embed_month_block" setting is enabled.
  */
 #}
 {% macro orthodox_cross() %}
@@ -46,16 +52,20 @@
     <div class="icon-gallery{{ variant ? ' icon-gallery--' ~ variant : '' }}{{ is_single ? ' icon-gallery--single' : '' }} js-orthodox-icon-gallery" role="region" aria-label="{{ label }}">
       <div class="icon-gallery__track-shell">
         {% if not is_single %}
-          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--left js-orthodox-icon-gallery-arrow-left" aria-label="{{ 'Прокрутить влево'|t }}">
+          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--left js-orthodox-icon-gallery-arrow-left" aria-label="{{ 'Scroll left'|t }}">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
           </button>
         {% endif %}
 
         <div class="icon-gallery__track-wrapper">
-          <div class="icon-gallery__track js-orthodox-icon-gallery-track">
+          <div
+            class="icon-gallery__track js-orthodox-icon-gallery-track"
+            tabindex="0"
+            aria-label="{{ label }}"
+          >
             {% for item in items %}
               {% set card_classes = 'icon-card' ~ (variant ? ' icon-card--' ~ variant : '') ~ (is_single ? ' icon-card--single' : '') %}
-              {% set card_name = item.accessible_name|default(item.icon_caption|default(item.name|default('Икона'|t))) %}
+              {% set card_name = item.accessible_name|default(item.icon_caption|default(item.name|default('Icon'|t))) %}
 
               <button
                 type="button"
@@ -64,7 +74,7 @@
                 data-viewer-src="{{ item.viewer_url }}"
                 data-title="{{ card_name }}"
                 data-tooltip="{{ card_name }}"
-                aria-label="{{ 'Открыть: @name'|t({'@name': card_name}) }}"
+                aria-label="{{ 'Open: @name'|t({'@name': card_name}) }}"
               >
                 <span class="icon-card__image-wrap">
                   <img src="{{ item.icon_url }}" alt="" loading="lazy" decoding="async">
@@ -75,7 +85,7 @@
         </div>
 
         {% if not is_single %}
-          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--right js-orthodox-icon-gallery-arrow-right" aria-label="{{ 'Прокрутить вправо'|t }}">
+          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--right js-orthodox-icon-gallery-arrow-right" aria-label="{{ 'Scroll right'|t }}">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 6 15 12 9 18"/></svg>
           </button>
         {% endif %}
@@ -84,8 +94,8 @@
   {% endif %}
 {% endmacro %}
 {% macro render_icon_viewer() %}
-  <div class="icon-viewer js-orthodox-icon-viewer" hidden role="dialog" aria-modal="true" aria-label="{{ 'Просмотр иконы'|t }}">
-    <button type="button" class="icon-viewer__close js-orthodox-icon-viewer-close" aria-label="{{ 'Закрыть'|t }}">
+  <div class="icon-viewer js-orthodox-icon-viewer" hidden role="dialog" aria-modal="true" aria-label="{{ 'Icon viewer'|t }}">
+    <button type="button" class="icon-viewer__close js-orthodox-icon-viewer-close" aria-label="{{ 'Close'|t }}">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <line x1="18" y1="6" x2="6" y2="18"></line>
         <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -106,10 +116,10 @@
           </div>
         </div>
       </div>
-      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--left js-orthodox-icon-viewer-prev" aria-label="{{ 'Предыдущая икона'|t }}">
+      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--left js-orthodox-icon-viewer-prev" aria-label="{{ 'Previous icon'|t }}">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
       </button>
-      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--right js-orthodox-icon-viewer-next" aria-label="{{ 'Следующая икона'|t }}">
+      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--right js-orthodox-icon-viewer-next" aria-label="{{ 'Next icon'|t }}">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 6 15 12 9 18"/></svg>
       </button>
     </div>
@@ -130,7 +140,7 @@
     <div class="orthodox-calendar-day-page__decor" aria-hidden="true"></div>
 
     <div class="orthodox-calendar-day-title">
-        <div class="orthodox-calendar-day-title__text">{{ 'Православный календарь'|t }}</div>
+        <div class="orthodox-calendar-day-title__text">{{ 'Orthodox Calendar'|t }}</div>
         <svg class="orthodox-calendar-day-title__ornament" viewBox="0 0 500 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
             <line x1="0" y1="15" x2="190" y2="15" stroke="#B8860B" stroke-width="0.5" opacity="0.5" />
             <line x1="310" y1="15" x2="500" y2="15" stroke="#B8860B" stroke-width="0.5" opacity="0.5" />
@@ -158,30 +168,38 @@
     </div>
 
     <header id="orthodox-calendar-day-header" class="orthodox-calendar-day-header">
-        <a href="{{ yesterday.url }}" target="_self" rel="prev" class="orthodox-calendar-day-header__nav orthodox-calendar-day-header__nav--prev" aria-label="{{ 'Вчера'|t }}">
+        {% if yesterday %}
+          <a href="{{ yesterday.url }}" target="_self" rel="prev" class="orthodox-calendar-day-header__nav orthodox-calendar-day-header__nav--prev" aria-label="{{ 'Yesterday'|t }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="orthodox-calendar-arrow-icon">
                 <path d="M15 18l-6-6 6-6" />
             </svg>
-            <span class="orthodox-calendar-day-header__nav-text">{{ 'Вчера, @date'|t({'@date': yesterday.date}) }}</span>
-        </a>
+            <span class="orthodox-calendar-day-header__nav-text">{{ 'Yesterday, @date'|t({'@date': yesterday.date}) }}</span>
+          </a>
+        {% else %}
+          <span class="orthodox-calendar-day-header__nav orthodox-calendar-day-header__nav--prev" aria-hidden="true"></span>
+        {% endif %}
 
         <div class="orthodox-calendar-day-header__content">
             <div class="orthodox-calendar-day-header__weekday">{{ day_of_week }}</div>
             <h1 class="orthodox-calendar-day-header__date">{{ new_style }}</h1>
-            <div class="orthodox-calendar-day-header__julian"><span class="orthodox-calendar-day-header__label">{{ 'Старый стиль'|t }}</span> — {{ old_style }}</div>
+            <div class="orthodox-calendar-day-header__julian"><span class="orthodox-calendar-day-header__label">{{ 'Old style'|t }}</span> — {{ old_style }}</div>
         </div>
 
-        <a href="{{ tomorrow.url }}" target="_self" rel="next" class="orthodox-calendar-day-header__nav orthodox-calendar-day-header__nav--next" aria-label="{{ 'Завтра'|t }}">
+        {% if tomorrow %}
+          <a href="{{ tomorrow.url }}" target="_self" rel="next" class="orthodox-calendar-day-header__nav orthodox-calendar-day-header__nav--next" aria-label="{{ 'Tomorrow'|t }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="orthodox-calendar-arrow-icon">
                 <path d="M9 18l6-6-6-6" />
             </svg>
-            <span class="orthodox-calendar-day-header__nav-text">{{ 'Завтра, @date'|t({'@date': tomorrow.date}) }}</span>
-        </a>
+            <span class="orthodox-calendar-day-header__nav-text">{{ 'Tomorrow, @date'|t({'@date': tomorrow.date}) }}</span>
+          </a>
+        {% else %}
+          <span class="orthodox-calendar-day-header__nav orthodox-calendar-day-header__nav--next" aria-hidden="true"></span>
+        {% endif %}
     </header>
 
     {% if feast_icon_items %}
-        <section class="orthodox-calendar-day-feast-icons" aria-label="{{ 'Праздничные иконы дня'|t }}">
-            {{ _self.render_icon_gallery(feast_icon_items, 'day-feasts', 'Галерея праздничных икон'|t, 'feast') }}
+        <section class="orthodox-calendar-day-feast-icons" aria-label="{{ 'Feast icons of the day'|t }}">
+            {{ _self.render_icon_gallery(feast_icon_items, 'day-feasts', 'Feast icon gallery'|t, 'feast') }}
         </section>
     {% endif %}
 
@@ -548,18 +566,18 @@
                     {% if data.tone or no_wedding %}
                         <div class="orthodox-calendar-day-week__meta">
                             {% if data.tone %}
-                                <span class="orthodox-calendar-day-week__meta-item">{{ 'Глас @tone-й'|t({'@tone': data.tone}) }}</span>
+                                <span class="orthodox-calendar-day-week__meta-item">{{ 'Tone @tone'|t({'@tone': data.tone}) }}</span>
                             {% endif %}
                             {% if no_wedding %}
-                                <span class="orthodox-calendar-day-week__meta-item orthodox-calendar-day-week__meta-item--warning">{{ 'Браковенчание не совершается'|t }}</span>
+                                <span class="orthodox-calendar-day-week__meta-item orthodox-calendar-day-week__meta-item--warning">{{ 'Weddings are not celebrated'|t }}</span>
                             {% endif %}
                         </div>
                     {% endif %}
                 </section>
             {% endif %}
 
-            <section class="orthodox-calendar-day-fasting orthodox-calendar-day-fasting--panel{{ is_fasting_day ? ' orthodox-calendar-day-fasting--active' : '' }}{{ is_solid_week ? ' orthodox-calendar-day-fasting--solid' : '' }}" aria-label="{{ 'Пост дня'|t }}">
-                <div class="orthodox-calendar-day-fasting__eyebrow">{{ 'Пост и трапеза'|t }}</div>
+            <section class="orthodox-calendar-day-fasting orthodox-calendar-day-fasting--panel{{ is_fasting_day ? ' orthodox-calendar-day-fasting--active' : '' }}{{ is_solid_week ? ' orthodox-calendar-day-fasting--solid' : '' }}" aria-label="{{ 'Fast of the day'|t }}">
+                <div class="orthodox-calendar-day-fasting__eyebrow">{{ 'Fast and meal'|t }}</div>
                 <div class="orthodox-calendar-day-fasting__value">
                     {% if is_fasting_day and fasting_description %}
                         <a href="{{ path('orthodox_calendar.fasting_calendar') }}">{{ fasting_description }}</a>{% if fasting_allowed_food %}. {{ fasting_allowed_food|capitalize }}{% endif %}
@@ -580,7 +598,7 @@
     </section>
 
     {% if saint_groups %}
-        <section class="orthodox-calendar-day-saints" aria-label="{{ 'Святые дня'|t }}">
+        <section class="orthodox-calendar-day-saints" aria-label="{{ 'Saints of the day'|t }}">
             <div class="orthodox-calendar-day-saints__header orthodox-calendar-day-saints__header--ornament" aria-hidden="true">
                 <span class="orthodox-calendar-day-saints__header-line orthodox-calendar-day-saints__header-line--left"></span>
                 <span class="orthodox-calendar-day-saints__header-cross">{{ orthodox_cross() }}</span>
@@ -603,7 +621,7 @@
                     {% if should_render_section_header %}
                         <li class="orthodox-calendar-day-saints__section-header">
                             <h3 class="visually-hidden">
-                                {{ should_render_confessors_header ? 'Новомученики и исповедники Церкви Российской'|t : 'Иконы Богородицы'|t }}
+                                {{ should_render_confessors_header ? 'New Martyrs and Confessors of the Russian Church'|t : 'Icons of the Mother of God'|t }}
                             </h3>
                             <div class="orthodox-calendar-day-saints__header orthodox-calendar-day-saints__header--ornament" aria-hidden="true">
                                 <span class="orthodox-calendar-day-saints__header-line orthodox-calendar-day-saints__header-line--left"></span>
@@ -621,7 +639,7 @@
 
                     {% if should_render_icons_header and theotokos_icon_items %}
                         <li class="orthodox-calendar-day-saints__gallery">
-                            {{ _self.render_icon_gallery(theotokos_icon_items, 'day-theotokos', 'Галерея икон Богородицы'|t, '') }}
+                            {{ _self.render_icon_gallery(theotokos_icon_items, 'day-theotokos', 'Gallery of icons of the Mother of God'|t, '') }}
                         </li>
                     {% endif %}
 
@@ -629,7 +647,21 @@
                         <li class="orthodox-calendar-day-saints__group">
                             <ul class="orthodox-calendar-day-saints__group-list">
                                 {% for saint in group.saints %}
-                                    {% if saint.render_in_list|default(true) %}
+                                    {% if saint.render_in_list|default(true) and saint.is_group|default(false) %}
+                                        <li class="orthodox-calendar-day-saints__item orthodox-calendar-day-saints__item--regular">
+                                            <span class="orthodox-calendar-day-saints__dot" aria-hidden="true"></span>
+                                            <span class="orthodox-calendar-day-saints__names">
+                                                {%- for member in saint.members -%}
+                                                    {{ member.separator }}
+                                                    {%- if member.details_url -%}
+                                                        <a class="orthodox-calendar-day-saints__name orthodox-calendar-day-saints__name-link" href="{{ member.details_url }}">{{ member.name }}</a>
+                                                    {%- else -%}
+                                                        <span class="orthodox-calendar-day-saints__name">{{ member.name }}</span>
+                                                    {%- endif -%}
+                                                {%- endfor -%}
+                                            </span>
+                                        </li>
+                                    {% elseif saint.render_in_list|default(true) %}
                                         <li class="orthodox-calendar-day-saints__item orthodox-calendar-day-saints__item--regular">
                                             <span class="orthodox-calendar-day-saints__dot" aria-hidden="true"></span>
                                             {% if saint.details_url %}
@@ -649,20 +681,25 @@
     {% endif %}
 
     {% if saint_icon_items %}
-        <section class="orthodox-calendar-day-icons" aria-label="{{ 'Иконы святых дня'|t }}">
+        <section class="orthodox-calendar-day-icons" aria-label="{{ 'Icons of the saints of the day'|t }}">
             <div class="orthodox-calendar-day-saints__header orthodox-calendar-day-saints__header--ornament" aria-hidden="true">
                 <span class="orthodox-calendar-day-saints__header-line orthodox-calendar-day-saints__header-line--left"></span>
                 <span class="orthodox-calendar-day-saints__header-cross">{{ orthodox_cross() }}</span>
                 <span class="orthodox-calendar-day-saints__header-line orthodox-calendar-day-saints__header-line--right"></span>
             </div>
-            {{ _self.render_icon_gallery(saint_icon_items, 'day-saints', 'Галерея икон дня'|t, '') }}
+            {{ _self.render_icon_gallery(saint_icon_items, 'day-saints', 'Icon gallery of the day'|t, '') }}
         </section>
     {% endif %}
 
-    {{ linked_readings }}
+    {{ additional_sections }}
 
     {% if feast_icon_items or theotokos_icon_items or saint_icon_items %}
         {{ _self.render_icon_viewer() }}
         {{ _self.render_icon_tooltip() }}
     {% endif %}
 </div>
+{% if calendar_block %}
+    <aside class="orthodox-calendar-page__month" aria-label="{{ 'Choose a calendar day'|t }}">
+        {{ calendar_block }}
+    </aside>
+{% endif %}

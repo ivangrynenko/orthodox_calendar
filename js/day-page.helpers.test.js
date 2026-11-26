@@ -130,6 +130,14 @@ test('shouldRemoveSaintMarkupAttribute keeps safe non-URL attributes', function 
   assert.equal(helpers.shouldRemoveSaintMarkupAttribute('alt', 'Icon', 'https://example.org'), false);
 });
 
+test('shouldBindSaintCarousel skips pages owned by an existing carousel', function () {
+  assert.equal(helpers.shouldBindSaintCarousel({}), true);
+  assert.equal(helpers.shouldBindSaintCarousel({
+    orthodoxCalendarSaintCarousel: {},
+  }), false);
+  assert.equal(helpers.shouldBindSaintCarousel(null), false);
+});
+
 test('UNSAFE_SAINT_MARKUP_SELECTOR targets scriptable container tags', function () {
   ['script', 'iframe', 'object', 'embed', 'base'].forEach(function (tag) {
     assert.ok(helpers.UNSAFE_SAINT_MARKUP_SELECTOR.includes(tag), tag + ' should be targeted');

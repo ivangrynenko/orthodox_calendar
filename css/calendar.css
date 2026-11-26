@@ -22,8 +22,9 @@
   --orthodox-calendar-today-day-border: #b8860b;
   --orthodox-calendar-gold-light: #f5e6b8;
   --orthodox-calendar-gold-dark: #8b6914;
-  --orthodox-calendar-font-serif: "PT Serif", "Georgia", serif;
-  --orthodox-calendar-font-headings: "PT Serif", "Georgia", serif;
+  /* Neutral defaults; themes set their own fonts on :root or .orthodox-calendar. */
+  --orthodox-calendar-font-serif: Georgia, "Times New Roman", serif;
+  --orthodox-calendar-font-headings: Georgia, "Times New Roman", serif;
 }
 
 .orthodox-calendar {
@@ -100,28 +101,34 @@
   padding-top: 0.75rem;
   border-top: 1px solid rgba(139, 105, 20, 0.12);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: stretch;
-  column-gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.75rem;
 }
 
 .orthodox-calendar__meta .orthodox-calendar__legend {
   margin: 0;
   padding: 0;
   border: 0;
+  width: 100%;
 }
 
 .orthodox-calendar__meta-actions {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
   align-items: flex-end;
-  gap: 0.5rem;
-  min-height: 100%;
 }
 
 .orthodox-calendar__meta .orthodox-calendar__header-actions--below-grid {
   margin-top: 0;
+}
+
+.orthodox-calendar__related-links {
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(139, 105, 20, 0.12);
+}
+
+.orthodox-calendar__related-links ul {
+  margin: 0;
+  padding-left: 1.25rem;
 }
 
 .orthodox-calendar__title {
@@ -377,6 +384,15 @@
   opacity: 1;
 }
 
+.orthodox-calendar .orthodox-calendar__day--disabled,
+.orthodox-calendar .orthodox-calendar__day--disabled:hover {
+  background-color: transparent;
+  border-color: transparent;
+  cursor: default;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 .orthodox-calendar__grid .orthodox-calendar__day--sunday:not(.orthodox-calendar__day--today) {
   color: var(--orthodox-calendar-weekend);
 }
@@ -497,6 +513,7 @@
 .orthodox-calendar__legend-label {
   font-size: 0.8125rem;
   color: var(--orthodox-calendar-text-secondary);
+  white-space: nowrap;
 }
 
 .orthodox-calendar__webmaster-link {

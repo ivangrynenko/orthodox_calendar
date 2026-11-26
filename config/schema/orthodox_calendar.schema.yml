@@ -17,3 +17,6 @@ orthodox_calendar.settings:
     icon_sync_batch_chunk:
       type: integer
       label: "Icon sync batch chunk size"
+    day_page_embed_month_block:
+      type: boolean
+      label: "Render the month calendar block inside the day page"
