@@ -101,6 +101,20 @@ function orthodox_calendar_update_10005(): void {
 }
 
 /**
+ * Adds the day-page month block and saint page publication settings.
+ */
+function orthodox_calendar_update_10006(): void {
+  $config = \Drupal::configFactory()->getEditable('orthodox_calendar.settings');
+  if ($config->get('day_page_embed_month_block') === NULL) {
+    $config->set('day_page_embed_month_block', FALSE);
+  }
+  if ($config->get('saint_pages_public_indexable') === NULL) {
+    $config->set('saint_pages_public_indexable', TRUE);
+  }
+  $config->save(TRUE);
+}
+
+/**
  * Returns schema definitions for icon sync support tables.
  *
  * @return array<string, array<string, mixed>>

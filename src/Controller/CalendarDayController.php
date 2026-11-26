@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Drupal\orthodox_calendar\Controller;
 
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Block\BlockManagerInterface;
+use Drupal\Core\Block\BlockPluginInterface;
 use Drupal\Core\Controller\ControllerBase;
-use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Url;
 use Drupal\orthodox_calendar\AccessibleIconNameBuilderTrait;
-use Drupal\orthodox_calendar_algolia\Service\CalendarMetadataBuilder;
 use Drupal\orthodox_calendar\Service\CalendarApiService;
 use Drupal\orthodox_calendar\Service\IconRenderResolver;
 use Drupal\orthodox_calendar\Service\IconRegistryRepository;
 use Drupal\orthodox_calendar\Service\LiturgicalTextRowNormalizer;
-use Drupal\orthodox_calendar\Service\LinkedReadingContextBuilder;
 use Drupal\orthodox_calendar\Service\SaintPagePublicationPolicy;
 use Drupal\orthodox_calendar\Service\SaintPageUrlBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -24,6 +26,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * @SuppressWarnings(PHPMD.ExcessiveClassComplexity)
  * @SuppressWarnings(PHPMD.ExcessiveClassLength)
+ * @SuppressWarnings(PHPMD.TooManyMethods)
  * @phpstan-consistent-constructor
  */
 class CalendarDayController extends ControllerBase {
@@ -47,22 +50,30 @@ class CalendarDayController extends ControllerBase {
    *   The saint page URL builder.
    * @param \Drupal\orthodox_calendar\Service\IconRenderResolver $iconRenderResolver
    *   Resolves local icon URLs for page rendering.
-   * @param \Drupal\orthodox_calendar_algolia\Service\CalendarMetadataBuilder|null $metadataBuilder
-   *   Builds page metadata when the Algolia submodule is enabled.
    * @param \Drupal\orthodox_calendar\Service\LiturgicalTextRowNormalizer|null $liturgicalTextRowNormalizer
    *   Normalizes liturgical text rows.
-   * @param \Drupal\orthodox_calendar\Service\LinkedReadingContextBuilder|null $linkedReadingContextBuilder
-   *   Builds linked-reading groups while isolating recoverable failures.
+   * @param \Drupal\Core\Language\LanguageManagerInterface|null $interfaceLanguageManager
+   *   Resolves the current interface language.
+   * @param \Drupal\Core\Block\BlockManagerInterface|null $blockManager
+   *   Creates the embedded month calendar block.
+   * @param \Drupal\Component\Datetime\TimeInterface|null $time
+   *   Provides the current request timestamp.
+   * @param \Drupal\Core\Extension\ModuleHandlerInterface|null $module_handler
+   *   Invokes hook_orthodox_calendar_page_build_alter().
    */
   public function __construct(
     protected CalendarApiService $calendarApi,
     protected SaintPagePublicationPolicy $saintPagePublicationPolicy,
     protected SaintPageUrlBuilder $saintPageUrlBuilder,
     protected IconRenderResolver $iconRenderResolver,
-    protected ?CalendarMetadataBuilder $metadataBuilder = NULL,
     protected ?LiturgicalTextRowNormalizer $liturgicalTextRowNormalizer = NULL,
-    protected ?LinkedReadingContextBuilder $linkedReadingContextBuilder = NULL,
-  ) {}
+    protected ?LanguageManagerInterface $interfaceLanguageManager = NULL,
+    protected ?BlockManagerInterface $blockManager = NULL,
+    protected ?TimeInterface $time = NULL,
+    ?ModuleHandlerInterface $module_handler = NULL,
+  ) {
+    $this->moduleHandler = $module_handler;
+  }
 
   /**
    * {@inheritdoc}
@@ -73,11 +84,11 @@ class CalendarDayController extends ControllerBase {
       $container->get('orthodox_calendar.saint_page_publication_policy'),
       $container->get('orthodox_calendar.saint_page_url_builder'),
       $container->get('orthodox_calendar.icon_render_resolver'),
-      $container->has('orthodox_calendar_algolia.metadata_builder')
-        ? $container->get('orthodox_calendar_algolia.metadata_builder')
-      : NULL,
       $container->get('orthodox_calendar.liturgical_text_row_normalizer'),
-      $container->get('orthodox_calendar.linked_reading_context_builder'),
+      $container->get('language_manager'),
+      $container->get('plugin.manager.block'),
+      $container->get('datetime.time'),
+      $container->get('module_handler'),
     );
   }
 
@@ -102,6 +113,11 @@ class CalendarDayController extends ControllerBase {
         'library' => [
           'orthodox_calendar/today_redirect',
         ],
+        'drupalSettings' => [
+          'orthodoxCalendarToday' => [
+            'targetUrl' => $todayUrl,
+          ],
+        ],
         'http_header' => [
           ['X-Drupal-Cache-Max-Age', '0'],
         ],
@@ -111,29 +127,42 @@ class CalendarDayController extends ControllerBase {
       ],
     ];
 
-    if ($this->metadataBuilder !== NULL) {
-      $build['#attached']['html_head'] = $this->metadataBuilder->buildHtmlHeadAttachments(
-        $this->metadataBuilder->buildLandingMetadata(),
-      );
-    }
+    $this->alterPageBuild($build, ['page' => 'landing']);
 
     return $build;
   }
 
   /**
-   * Builds render-ready, non-empty reading groups for a calendar day.
+   * Lets other modules add to a calendar page render array.
    *
-   * @param array<string, mixed> $dayData
-   *   Calendar API day data.
-   *
-   * @return array{groups: array<int, array<string, mixed>>, cacheability: \Drupal\Core\Cache\CacheableMetadata}
-   *   Reading groups and their cacheability metadata.
+   * @param array<string, mixed> $build
+   *   The render array.
+   * @param array<string, mixed> $context
+   *   Context passed to hook_orthodox_calendar_page_build_alter().
    */
-  private function buildLinkedReadingGroups(array $dayData): array {
-    return $this->linkedReadingContextBuilder?->buildDayGroups($dayData) ?? [
-      'groups' => [],
-      'cacheability' => new CacheableMetadata(),
-    ];
+  protected function alterPageBuild(array &$build, array $context): void {
+    $this->moduleHandler?->alter('orthodox_calendar_page_build', $build, $context);
+  }
+
+  /**
+   * Builds the month calendar block when the day page should embed it.
+   *
+   * @return array<string, mixed>
+   *   The block render array, or an empty array.
+   */
+  private function buildEmbeddedCalendarBlock(): array {
+    if (
+      !$this->blockManager instanceof BlockManagerInterface
+      || !$this->config('orthodox_calendar.settings')->get('day_page_embed_month_block')
+    ) {
+      return [];
+    }
+
+    $calendarBlockPlugin = $this->blockManager->createInstance('orthodox_calendar_block');
+
+    return $calendarBlockPlugin instanceof BlockPluginInterface
+      ? $calendarBlockPlugin->build()
+      : [];
   }
 
   /**
@@ -165,44 +194,31 @@ class CalendarDayController extends ControllerBase {
     }
 
     // Current date.
-    $currentDate = new \DateTimeImmutable("$year-$month-$day", $this->getSiteTimezone());
+    $currentDate = new \DateTimeImmutable(sprintf('%s-%s-%s', $year, $month, $day), $this->getSiteTimezone());
     $saintPagesPublic = $this->saintPagePublicationPolicy->isPublicIndexable();
 
     // Yesterday.
-    $yesterdayDate = (clone $currentDate)->modify('-1 day');
-    $yesterday = [
-      'date' => $yesterdayDate->format('d.m'),
-      'url' => $this->buildDayUrl(
-        $yesterdayDate->format('Y'),
-        $yesterdayDate->format('m'),
-        $yesterdayDate->format('d'),
-      ),
-    ];
+    $yesterday = $this->buildAdjacentDayNavigation($currentDate, '-1 day');
 
     // Tomorrow.
-    $tomorrowDate = (clone $currentDate)->modify('+1 day');
-    $tomorrow = [
-      'date' => $tomorrowDate->format('d.m'),
-      'url' => $this->buildDayUrl(
-        $tomorrowDate->format('Y'),
-        $tomorrowDate->format('m'),
-        $tomorrowDate->format('d'),
-      ),
-    ];
+    $tomorrow = $this->buildAdjacentDayNavigation($currentDate, '+1 day');
 
     // New style date (formatted).
-    $newStyle = $this->formatRussianDate($currentDate);
+    $newStyle = $this->formatLocalizedDate($currentDate);
 
     // Old style date (formatted).
     $oldStyle = '';
     if (!empty($dayData['julianDate'])) {
       $julianDate = new \DateTimeImmutable((string) $dayData['julianDate'], $this->getSiteTimezone());
-      $oldStyle = $this->formatRussianDate($julianDate);
+      $oldStyle = $this->formatLocalizedDate($julianDate);
     }
 
     $borderFeastExtraction = $this->extractBorderFeastTitlesFromSaints($dayData['saints'] ?? []);
     $bannerSaintExtraction = $this->extractBannerSaintItems($borderFeastExtraction['saints']);
     $iconItems = $this->buildIconItems($dayData);
+    $apiLanguage = $this->calendarApi->normalizeRequestedLanguage(
+      $this->interfaceLanguageManager?->getCurrentLanguage()->getId() ?? 'ru',
+    );
     $hymnographyById = [];
     $akathistsById = [];
     $canonsById = [];
@@ -211,9 +227,9 @@ class CalendarDayController extends ControllerBase {
         $bannerSaintExtraction['saints'],
         $bannerSaintExtraction['banner_saints']
       ));
-      $hymnographyById = $this->calendarApi->getHymnographyByIds($saintIds);
-      $akathistsById = $this->calendarApi->getAkathistsByIds($saintIds);
-      $canonsById = $this->calendarApi->getCanonsByIds($saintIds);
+      $hymnographyById = $this->calendarApi->getHymnographyByIds($saintIds, $apiLanguage);
+      $akathistsById = $this->calendarApi->getAkathistsByIds($saintIds, $apiLanguage);
+      $canonsById = $this->calendarApi->getCanonsByIds($saintIds, $apiLanguage);
     }
     $dayRouteParams = [
       'year' => $year,
@@ -245,7 +261,7 @@ class CalendarDayController extends ControllerBase {
       $dayRouteParams,
       $saintPagesPublic,
     );
-    $linkedReadings = $this->buildLinkedReadingGroups($dayData);
+    $calendarBlock = $this->buildEmbeddedCalendarBlock();
 
     $build = [
       '#theme' => 'orthodox_calendar_day',
@@ -261,11 +277,8 @@ class CalendarDayController extends ControllerBase {
       '#feast_icon_items' => $iconItems['feasts'],
       '#theotokos_icon_items' => $iconItems['theotokos'],
       '#saint_icon_items' => $iconItems['saints'],
-      '#linked_readings' => [
-        '#theme' => 'orthodox_calendar_linked_readings',
-        '#groups' => $linkedReadings['groups'],
-        '#title' => 'Чтение на этот день',
-      ],
+      '#additional_sections' => [],
+      '#calendar_block' => $calendarBlock,
       '#yesterday' => $yesterday,
       '#tomorrow' => $tomorrow,
       '#new_style' => $newStyle,
@@ -275,34 +288,46 @@ class CalendarDayController extends ControllerBase {
         'library' => [
           'orthodox_calendar/day_page',
         ],
+        'drupalSettings' => [
+          'orthodoxCalendarDayPage' => [
+            'embeddedMonthSidebar' => $calendarBlock !== [],
+          ],
+        ],
       ],
       '#cache' => [
         'tags' => [
           $this->calendarApi->cacheTag(),
-          "orthodox_calendar:month:{$year}:{$month}",
+          sprintf('orthodox_calendar:month:%s:%s', $year, $month),
           IconRegistryRepository::ICON_CACHE_TAG,
           'config:orthodox_calendar.settings',
         ],
-        'contexts' => ['url.path'],
-        'max-age' => 86400,
+        'contexts' => ['url.path', 'languages:language_interface'],
+        'max-age' => $this->getDayCacheMaxAge(),
       ],
     ];
 
-    CacheableMetadata::createFromRenderArray($build)
-      ->merge($linkedReadings['cacheability'])
-      ->applyTo($build);
-
-    if ($this->metadataBuilder !== NULL) {
-      $build['#attached']['html_head'] = $this->metadataBuilder->buildHtmlHeadAttachments(
-        $this->metadataBuilder->buildDayMetadata($year, $month, $day, $dayData)
-      );
-    }
+    $this->alterPageBuild($build, [
+      'page' => 'day',
+      'year' => $year,
+      'month' => $month,
+      'day' => $day,
+      'day_data' => $dayData,
+    ]);
 
     return $build;
   }
 
   /**
-   * Formats a date in Russian (e.g., "26 января").
+   * Returns the remaining lifetime of the shared day-data cache boundary.
+   */
+  private function getDayCacheMaxAge(): int {
+    $timestamp = $this->time?->getRequestTime() ?? time();
+
+    return $this->calendarApi->getDayCacheMaxAge($timestamp);
+  }
+
+  /**
+   * Formats a date for the current interface language.
    *
    * @param \DateTimeInterface $date
    *   The date object.
@@ -310,7 +335,11 @@ class CalendarDayController extends ControllerBase {
    * @return string
    *   The formatted date.
    */
-  protected function formatRussianDate(\DateTimeInterface $date): string {
+  protected function formatLocalizedDate(\DateTimeInterface $date): string {
+    if ($this->interfaceLanguageManager?->getCurrentLanguage()->getId() !== 'ru') {
+      return $date->format('j F');
+    }
+
     $months = [
       '01' => 'января',
       '02' => 'февраля',
@@ -326,7 +355,7 @@ class CalendarDayController extends ControllerBase {
       '12' => 'декабря',
     ];
 
-    return $date->format('j') . ' ' . ($months[$date->format('m')] ?? '');
+    return $date->format('j') . ' ' . $months[$date->format('m')];
   }
 
   /**
@@ -365,8 +394,8 @@ class CalendarDayController extends ControllerBase {
       throw new NotFoundHttpException();
     }
 
-    $date = new \DateTimeImmutable("$year-$month-$day", $this->getSiteTimezone());
-    return $this->formatRussianDate($date) . ' ' . $date->format('Y');
+    $date = new \DateTimeImmutable(sprintf('%s-%s-%s', $year, $month, $day), $this->getSiteTimezone());
+    return $this->formatLocalizedDate($date) . ' ' . $date->format('Y');
   }
 
   /**
@@ -383,7 +412,10 @@ class CalendarDayController extends ControllerBase {
    *   TRUE if valid, FALSE otherwise.
    */
   protected function isValidDate(string $year, string $month, string $day): bool {
-    return checkdate((int) $month, (int) $day, (int) $year);
+    $yearInt = (int) $year;
+    return $yearInt >= CalendarApiService::MIN_YEAR
+      && $yearInt <= CalendarApiService::MAX_YEAR
+      && checkdate((int) $month, (int) $day, $yearInt);
   }
 
   /**
@@ -522,9 +554,8 @@ class CalendarDayController extends ControllerBase {
     }
 
     $caption = preg_replace('/^Иконы\b/u', 'Икона', $caption, 1) ?? $caption;
-    $caption = preg_replace('/,\s*именуемой\b/u', ', именуемая', $caption, 1) ?? $caption;
 
-    return $caption;
+    return preg_replace('/,\s*именуемой\b/u', ', именуемая', $caption, 1) ?? $caption;
   }
 
   /**
@@ -596,6 +627,32 @@ class CalendarDayController extends ControllerBase {
   }
 
   /**
+   * Builds navigation for an adjacent supported calendar day.
+   *
+   * @return array{date: string, url: string}|null
+   *   Navigation data, or NULL when the adjacent day is outside API years.
+   */
+  protected function buildAdjacentDayNavigation(
+    \DateTimeImmutable $currentDate,
+    string $modifier,
+  ): ?array {
+    $adjacentDate = $currentDate->modify($modifier);
+    $year = (int) $adjacentDate->format('Y');
+    if ($year < CalendarApiService::MIN_YEAR || $year > CalendarApiService::MAX_YEAR) {
+      return NULL;
+    }
+
+    return [
+      'date' => $adjacentDate->format('d.m'),
+      'url' => $this->buildDayUrl(
+        $adjacentDate->format('Y'),
+        $adjacentDate->format('m'),
+        $adjacentDate->format('d'),
+      ),
+    ];
+  }
+
+  /**
    * Builds saint groups ordered by type ID.
    *
    * @param array $saints
@@ -614,7 +671,11 @@ class CalendarDayController extends ControllerBase {
    *   Theotokos saint IDs with resolved local gallery output.
    *
    * @return array<int, array{type_id: int, saints: array<int, array<string, mixed>>, render_saints: bool}>
-   *   Groups in display order.
+   *   Groups in display order. Each saints entry is either a prepared saint
+   *   item or, for a joint commemoration whose lead is present, a folded entry
+   *   shaped as {is_group: true, group_id: string, members: array<int,
+   *   array<string, mixed>>, render_in_list: bool} placed in the lead's
+   *   section at the lead's position. Members carry a precomputed separator.
    *
    * @SuppressWarnings(PHPMD.CyclomaticComplexity)
    * @SuppressWarnings(PHPMD.NPathComplexity)
@@ -629,8 +690,7 @@ class CalendarDayController extends ControllerBase {
     bool $saintPagesPublic = FALSE,
     array $renderedTheotokosSaintMap = [],
   ): array {
-    $groups = [];
-    $groupHasRenderableSaints = [];
+    $prepared = [];
     $seen = [];
 
     foreach ($saints as $saint) {
@@ -676,32 +736,203 @@ class CalendarDayController extends ControllerBase {
         && isset($dayRouteParams['year'], $dayRouteParams['month'], $dayRouteParams['day'])
       ) {
         $saint['details_url'] = $this->saintPageUrlBuilder->buildUrl(
-          (string) $dayRouteParams['year'],
-          (string) $dayRouteParams['month'],
-          (string) $dayRouteParams['day'],
+          $dayRouteParams['year'],
+          $dayRouteParams['month'],
+          $dayRouteParams['day'],
           $saintId,
         );
       }
 
-      $groups[$sortTypeId][] = $saint;
-      $groupHasRenderableSaints[$sortTypeId] = ($groupHasRenderableSaints[$sortTypeId] ?? FALSE) || $saint['render_in_list'];
+      $prepared[] = ['saint' => $saint, 'section' => $sortTypeId];
     }
 
-    if (!$groups) {
+    if ($prepared === []) {
       return [];
     }
 
+    $groups = $this->placePreparedSaintsInSections($prepared);
     ksort($groups, SORT_NUMERIC);
     $ordered = [];
     foreach ($groups as $typeId => $group) {
       $ordered[] = [
         'type_id' => $typeId,
         'saints' => $group,
-        'render_saints' => $groupHasRenderableSaints[$typeId],
+        'render_saints' => in_array(TRUE, array_column($group, 'render_in_list'), TRUE),
       ];
     }
 
     return $ordered;
+  }
+
+  /**
+   * Places prepared saints into sections, folding joint commemorations.
+   *
+   * Members of a joint commemoration follow their lead's section and are
+   * folded into one entry at the lead's position. Members whose lead is not
+   * among the prepared saints stay ungrouped in their own section.
+   *
+   * @param array<int, array{saint: array<string, mixed>, section: int}> $prepared
+   *   Prepared saints with their own section keys, in API order.
+   *
+   * @return array<int, array<int, array<string, mixed>>>
+   *   Section entries keyed by section key.
+   */
+  protected function placePreparedSaintsInSections(array $prepared): array {
+    $leadIndexes = $this->getCommemorationGroupLeadIndexes($prepared);
+    $sections = [];
+    $slots = [];
+    $members = [];
+    foreach ($prepared as $index => $entry) {
+      $groupId = $this->getCommemorationGroupId($entry['saint']);
+      if ($groupId === NULL || !isset($leadIndexes[$groupId])) {
+        $sections[$entry['section']][] = $entry['saint'];
+        continue;
+      }
+
+      $members[$groupId][] = $entry['saint'];
+      if ($leadIndexes[$groupId] === $index) {
+        $sections[$entry['section']][] = [];
+        $slots[$groupId] = [$entry['section'], array_key_last($sections[$entry['section']])];
+      }
+    }
+
+    foreach ($slots as $groupId => [$section, $position]) {
+      $sections[$section][$position] = $this->buildCommemorationGroupEntry((string) $groupId, $members[$groupId]);
+    }
+
+    return $sections;
+  }
+
+  /**
+   * Returns the prepared-saint index of each joint commemoration lead.
+   *
+   * @param array<int, array{saint: array<string, mixed>, section: int}> $prepared
+   *   Prepared saints with their own section keys, in API order.
+   *
+   * @return array<string, int>
+   *   Lead indexes keyed by group ID; the first lead found wins.
+   */
+  protected function getCommemorationGroupLeadIndexes(array $prepared): array {
+    $leadIndexes = [];
+    foreach ($prepared as $index => $entry) {
+      $groupId = $this->getCommemorationGroupId($entry['saint']);
+      if ($groupId !== NULL && !isset($leadIndexes[$groupId]) && $this->isCommemorationGroupLead($entry['saint'])) {
+        $leadIndexes[$groupId] = $index;
+      }
+    }
+
+    return $leadIndexes;
+  }
+
+  /**
+   * Builds a folded joint commemoration entry for the saints list.
+   *
+   * @param string $groupId
+   *   Commemoration group ID.
+   * @param array<int, array<string, mixed>> $members
+   *   Prepared member saint items.
+   *
+   * @return array{is_group: true, group_id: string, members: array<int, array<string, mixed>>, render_in_list: bool}
+   *   Folded entry with members ordered by group position.
+   */
+  protected function buildCommemorationGroupEntry(string $groupId, array $members): array {
+    usort($members, fn (array $left, array $right): int => $this->getCommemorationGroupPosition($left) <=> $this->getCommemorationGroupPosition($right));
+
+    $renderInList = FALSE;
+    foreach ($members as $delta => $member) {
+      $members[$delta]['separator'] = $delta === 0 ? '' : $this->getCommemorationMemberSeparator((string) ($member['name'] ?? ''));
+      $renderInList = $renderInList || !empty($member['render_in_list']);
+    }
+
+    return [
+      'is_group' => TRUE,
+      'group_id' => $groupId,
+      'members' => $members,
+      'render_in_list' => $renderInList,
+    ];
+  }
+
+  /**
+   * Returns the joint commemoration group ID of a saint item, if any.
+   *
+   * @param array<string, mixed> $saint
+   *   Saint item payload.
+   */
+  protected function getCommemorationGroupId(array $saint): ?string {
+    $group = $saint['group'] ?? NULL;
+    if (!is_array($group) || !is_scalar($group['id'] ?? NULL)) {
+      return NULL;
+    }
+
+    $groupId = trim((string) $group['id']);
+    return $groupId === '' ? NULL : $groupId;
+  }
+
+  /**
+   * Checks whether a saint item is the lead of its joint commemoration.
+   *
+   * @param array<string, mixed> $saint
+   *   Saint item payload with a group.
+   */
+  protected function isCommemorationGroupLead(array $saint): bool {
+    $group = is_array($saint['group'] ?? NULL) ? $saint['group'] : [];
+    if ($this->parseCommemorationGroupPosition($group['position'] ?? NULL) === 0) {
+      return TRUE;
+    }
+
+    $saintId = trim((string) ($saint['id'] ?? ''));
+    $leadId = $group['leadId'] ?? NULL;
+
+    return $saintId !== '' && is_scalar($leadId) && trim((string) $leadId) === $saintId;
+  }
+
+  /**
+   * Returns the member position within its joint commemoration.
+   *
+   * @param array<string, mixed> $saint
+   *   Saint item payload with a group.
+   */
+  protected function getCommemorationGroupPosition(array $saint): int {
+    $position = is_array($saint['group'] ?? NULL) ? ($saint['group']['position'] ?? NULL) : NULL;
+    $parsed = $this->parseCommemorationGroupPosition($position);
+    if ($parsed !== NULL) {
+      return $parsed;
+    }
+
+    return $this->isCommemorationGroupLead($saint) ? 0 : PHP_INT_MAX;
+  }
+
+  /**
+   * Parses a group position, accepting only non-negative integers.
+   *
+   * @param mixed $position
+   *   Raw position value from the API payload.
+   *
+   * @return int|null
+   *   The position, or NULL when it is missing or malformed.
+   */
+  protected function parseCommemorationGroupPosition(mixed $position): ?int {
+    if (is_int($position)) {
+      return $position >= 0 ? $position : NULL;
+    }
+
+    if (is_string($position) && ctype_digit($position)) {
+      return (int) $position;
+    }
+
+    return NULL;
+  }
+
+  /**
+   * Returns the text printed before a non-first joint commemoration member.
+   *
+   * Members joined by a leading conjunction ("и ...") take a plain space.
+   *
+   * @param string $name
+   *   Member saint name.
+   */
+  protected function getCommemorationMemberSeparator(string $name): string {
+    return mb_strtolower(mb_substr(trim($name), 0, 2)) === 'и ' ? ' ' : ', ';
   }
 
   /**
@@ -777,9 +1008,9 @@ class CalendarDayController extends ControllerBase {
         && isset($dayRouteParams['year'], $dayRouteParams['month'], $dayRouteParams['day'])
       ) {
         $saint['details_url'] = $this->saintPageUrlBuilder->buildUrl(
-          (string) $dayRouteParams['year'],
-          (string) $dayRouteParams['month'],
-          (string) $dayRouteParams['day'],
+          $dayRouteParams['year'],
+          $dayRouteParams['month'],
+          $dayRouteParams['day'],
           $saintId,
         );
       }
@@ -952,12 +1183,12 @@ class CalendarDayController extends ControllerBase {
     }
 
     $parts = preg_split('/\.\s+/u', $normalized, 2);
-    $title = trim((string) ($parts[0] ?? ''));
+    $title = trim($parts[0] ?? '');
     if ($title === '') {
       return NULL;
     }
 
-    $remainder = trim((string) ($parts[1] ?? ''));
+    $remainder = trim($parts[1] ?? '');
 
     return [
       'title' => $title,

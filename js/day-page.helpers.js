@@ -266,6 +266,19 @@
     return SAINT_URL_ATTRIBUTES.includes(normalised) && isUnsafeUrl(value, origin);
   }
 
+  /**
+   * Checks whether a saint page still needs its carousel state attached.
+   *
+   * @param {object|null} page
+   *   Saint page element.
+   *
+   * @returns {boolean}
+   *   True when the page exists and has no owning carousel state.
+   */
+  function shouldBindSaintCarousel(page) {
+    return Boolean(page && !page.orthodoxCalendarSaintCarousel);
+  }
+
   return {
     clamp: clamp,
     clampViewerPan: clampViewerPan,
@@ -275,6 +288,7 @@
     getViewerDeviceFixedStyles: getViewerDeviceFixedStyles,
     getViewerPanBounds: getViewerPanBounds,
     isUnsafeUrl: isUnsafeUrl,
+    shouldBindSaintCarousel: shouldBindSaintCarousel,
     shouldRemoveSaintMarkupAttribute: shouldRemoveSaintMarkupAttribute,
     UNSAFE_SAINT_MARKUP_SELECTOR: UNSAFE_SAINT_MARKUP_SELECTOR,
   };

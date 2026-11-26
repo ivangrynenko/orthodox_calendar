@@ -23,10 +23,12 @@
   const DAY_PAGE_HEADER_SELECTOR = '#orthodox-calendar-day-header';
   // Block DOM IDs include the active theme machine name. Target the Drupal
   // block plugin class so the day-page sidebar works in different themes.
+  const MONTH_SIDEBAR_SELECTOR = '.orthodox-calendar-page__month';
   const SIDEBAR_BLOCK_SELECTOR = '.block-orthodox-calendar-block';
   const GALLERY_SELECTOR = '.js-orthodox-icon-gallery';
   const GALLERY_TRACK_SELECTOR = '.js-orthodox-icon-gallery-track';
   const GALLERY_CARD_SELECTOR = '.js-orthodox-icon-card';
+  const THEOTOKOS_GALLERY_CARD_SELECTOR = GALLERY_CARD_SELECTOR + '[data-gallery="day-theotokos"]';
   const GALLERY_CAPTION_SELECTOR = '.icon-card__caption';
   const GALLERY_ARROW_LEFT_SELECTOR = '.js-orthodox-icon-gallery-arrow-left';
   const GALLERY_ARROW_RIGHT_SELECTOR = '.js-orthodox-icon-gallery-arrow-right';
@@ -146,6 +148,9 @@
 
       return ['href', 'src', 'xlink:href', 'action', 'formaction']
         .includes(normalised) && isUnsafeUrl(value, window.location.origin);
+    },
+    shouldBindSaintCarousel = function (page) {
+      return Boolean(page && !page.orthodoxCalendarSaintCarousel);
     },
   } = window.OrthodoxCalendarDayPageHelpers || {};
   const viewerZoomState = new WeakMap();
@@ -1100,9 +1105,8 @@
   /**
    * Enables day-page-specific desktop sticky layout when the sidebar block exists.
    */
-  function enableStickySidebarLayout() {
+  function enableStickySidebarLayout(sidebarBlock) {
     const hasCalendarContent = document.querySelector(DAY_PAGE_HEADER_SELECTOR) || document.querySelector(SAINT_PAGE_SELECTOR);
-    const sidebarBlock = document.querySelector(SIDEBAR_BLOCK_SELECTOR);
 
     if (!hasCalendarContent || !sidebarBlock) {
       return;
@@ -1114,8 +1118,6 @@
     if (layoutRow) {
       layoutRow.classList.add(STICKY_LAYOUT_ROW_CLASS);
     }
-
-    relocateTheotokosGalleryToSidebar(sidebarBlock);
   }
 
   /**
@@ -1131,9 +1133,7 @@
       return;
     }
 
-    const theotokosCard = document.querySelector(
-      GALLERY_CARD_SELECTOR + '[data-gallery="day-theotokos"]'
-    );
+    const theotokosCard = document.querySelector(THEOTOKOS_GALLERY_CARD_SELECTOR);
     const gallery = theotokosCard ? theotokosCard.closest(GALLERY_SELECTOR) : null;
 
     if (!gallery || gallery.closest('.orthodox-calendar-day-theotokos-panel')) {
@@ -1184,7 +1184,12 @@
       headerItem.remove();
     }
 
-    sidebarBlock.insertAdjacentElement('afterend', panel);
+    if (sidebarBlock.matches(MONTH_SIDEBAR_SELECTOR)) {
+      sidebarBlock.appendChild(panel);
+    }
+    else {
+      sidebarBlock.insertAdjacentElement('afterend', panel);
+    }
 
     // The gallery now lives in a narrower column: recompute overflow + arrows.
     window.requestAnimationFrame(function () {
@@ -1217,11 +1222,11 @@
     wrapper.style.setProperty('--orthodox-icon-gallery-right-fade-opacity', hasOverflow && !atEnd ? '1' : '0');
 
     if (leftArrow) {
-      leftArrow.classList.toggle('is-hidden', !hasOverflow || atStart);
+      leftArrow.disabled = !hasOverflow || atStart;
     }
 
     if (rightArrow) {
-      rightArrow.classList.toggle('is-hidden', !hasOverflow || atEnd);
+      rightArrow.disabled = !hasOverflow || atEnd;
     }
   }
 
@@ -1436,6 +1441,15 @@
         scrollGalleryToCard(track, 1);
       });
     }
+
+    track.addEventListener('keydown', function (event) {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+        return;
+      }
+
+      event.preventDefault();
+      scrollGalleryToCard(track, event.key === 'ArrowLeft' ? -1 : 1);
+    });
 
     track.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
@@ -2827,7 +2841,9 @@
   Drupal.behaviors.orthodoxCalendarSaintCarousel = {
     attach: function (context) {
       once('orthodox-calendar-saint-carousel', SAINT_PAGE_SELECTOR, context).forEach(function (page) {
-        bindSaintCarousel(page);
+        if (shouldBindSaintCarousel(page)) {
+          bindSaintCarousel(page);
+        }
       });
     },
   };
@@ -2911,9 +2927,31 @@
   };
 
   Drupal.behaviors.orthodoxCalendarDayPageStickySidebar = {
-    attach: function (context) {
-      once('orthodox-calendar-day-sticky-sidebar', 'body', context).forEach(function () {
-        enableStickySidebarLayout();
+    attach: function () {
+      // The month block is only embedded in the day page itself when the
+      // "day_page_embed_month_block" setting is on; otherwise it is a placed
+      // block in the theme's sidebar region.
+      const dayPageSettings = (drupalSettings && drupalSettings.orthodoxCalendarDayPage) || {};
+      const sidebarSelector = dayPageSettings.embeddedMonthSidebar && document.querySelector(MONTH_SIDEBAR_SELECTOR)
+        ? MONTH_SIDEBAR_SELECTOR
+        : SIDEBAR_BLOCK_SELECTOR;
+      const sidebarBlock = document.querySelector(sidebarSelector);
+      const theotokosCard = document.querySelector(THEOTOKOS_GALLERY_CARD_SELECTOR);
+
+      if (!sidebarBlock) {
+        return;
+      }
+
+      once('orthodox-calendar-day-sticky-sidebar', sidebarSelector, document).forEach(function (sidebarBlock) {
+        enableStickySidebarLayout(sidebarBlock);
+      });
+
+      if (!theotokosCard) {
+        return;
+      }
+
+      once('orthodox-calendar-day-theotokos-relocation', theotokosCard).forEach(function () {
+        relocateTheotokosGalleryToSidebar(sidebarBlock);
       });
     },
   };

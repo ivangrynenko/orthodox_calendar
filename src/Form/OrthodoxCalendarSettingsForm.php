@@ -39,7 +39,7 @@ final class OrthodoxCalendarSettingsForm extends ConfigFormBase {
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static(
+    return new self(
       $container->get('config.factory'),
       $container->get('config.typed'),
       $container->get('orthodox_calendar.api'),
@@ -73,8 +73,8 @@ final class OrthodoxCalendarSettingsForm extends ConfigFormBase {
     $form['api_url'] = [
       '#type' => 'url',
       '#title' => $this->t('API URL'),
-      '#description' => $this->t('The base URL for the Orthodox Calendar API. Default: https://api.ispovednik.org'),
-      '#default_value' => $this->config('orthodox_calendar.settings')->get('api_url') ?: 'https://api.ispovednik.org',
+      '#description' => $this->t('The base URL for the Orthodox Calendar API.'),
+      '#default_value' => $this->config('orthodox_calendar.settings')->get('api_url'),
       '#required' => TRUE,
     ];
 
@@ -93,6 +93,19 @@ final class OrthodoxCalendarSettingsForm extends ConfigFormBase {
       '#value' => $this->t('Clear Calendar Cache'),
       '#submit' => ['::clearCache'],
       '#button_type' => 'danger',
+    ];
+
+    $form['display'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Display'),
+      '#open' => TRUE,
+    ];
+
+    $form['display']['day_page_embed_month_block'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Show the month calendar inside the day page'),
+      '#description' => $this->t('Renders the month calendar block next to the day content and hides any separately placed copy of it on day pages. Leave unchecked to place the block with the block layout instead.'),
+      '#default_value' => (bool) $this->config('orthodox_calendar.settings')->get('day_page_embed_month_block'),
     ];
 
     $form['icon_sync'] = [
@@ -177,12 +190,20 @@ final class OrthodoxCalendarSettingsForm extends ConfigFormBase {
    * {@inheritdoc}
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
+    $apiUrl = (string) $form_state->getValue('api_url');
+    $previousApiUrl = (string) $this->config('orthodox_calendar.settings')->get('api_url');
+
     $this->configFactory->getEditable('orthodox_calendar.settings')
-      ->set('api_url', (string) $form_state->getValue('api_url'))
+      ->set('api_url', $apiUrl)
       ->set('icon_sync_cron_limit', (int) $form_state->getValue('icon_sync_cron_limit'))
       ->set('icon_sync_log_retention_days', (int) $form_state->getValue('icon_sync_log_retention_days'))
       ->set('icon_sync_batch_chunk', (int) $form_state->getValue('icon_sync_batch_chunk'))
+      ->set('day_page_embed_month_block', (bool) $form_state->getValue('day_page_embed_month_block'))
       ->save();
+
+    if ($apiUrl !== $previousApiUrl) {
+      $this->calendarApi->invalidateCache();
+    }
 
     parent::submitForm($form, $form_state);
   }
