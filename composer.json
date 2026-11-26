@@ -1,0 +1,33 @@
+{
+    "name": "truecms/orthodox_calendar",
+    "type": "drupal-module",
+    "description": "Drupal integration for the Orthodox calendar API: day and saint pages, month calendar block, icon sync and liturgical texts.",
+    "license": "GPL-2.0-or-later",
+    "homepage": "https://github.com/truecms/drupal-orthodox-calendar",
+    "support": {
+        "issues": "https://github.com/truecms/drupal-orthodox-calendar/issues",
+        "source": "https://github.com/truecms/drupal-orthodox-calendar"
+    },
+    "require": {
+        "php": ">=8.3",
+        "drupal/core": "^11.4"
+    },
+    "require-dev": {
+        "drupal/coder": "^8.3"
+    },
+    "suggest": {
+        "drush/drush": "Required for the orthodox-calendar:icons-* Drush commands.",
+        "drupal/search_api_algolia": "Required by the orthodox_calendar_algolia submodule.",
+        "drupal/simple_sitemap": "Required by the orthodox_calendar_simple_sitemap submodule."
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true,
+            "drupal/core-composer-scaffold": false,
+            "symfony/runtime": false
+        },
+        "sort-packages": true
+    }
+}
