@@ -39,6 +39,16 @@ final class IconSyncManager {
   public const STATE_CRON_FAILURE_COUNT = 'orthodox_calendar.icon_sync_failure_count';
 
   /**
+   * Prefix for per-date icon source snapshots used by removal detection.
+   */
+  public const STATE_SOURCE_SNAPSHOT_PREFIX = 'orthodox_calendar.icon_source_snapshot_v2.';
+
+  /**
+   * Index of dates that currently have a stored icon source snapshot.
+   */
+  public const STATE_SOURCE_SNAPSHOT_DATES = 'orthodox_calendar.icon_source_snapshot_v2_dates';
+
+  /**
    * Maximum consecutive failures before cron skips a blocked date.
    */
   private const MAX_CRON_DISCOVERY_FAILURES = 3;
@@ -191,7 +201,10 @@ final class IconSyncManager {
       return NULL;
     }
 
-    return $this->discoverDayData($dayData);
+    $queued = $this->discoverDayData($dayData);
+    $this->storeSourceSnapshot($date, $dayData);
+
+    return $queued;
   }
 
   /**
@@ -255,11 +268,26 @@ final class IconSyncManager {
       return 0;
     }
 
+    $previousDateSnapshot = $this->loadSourceSnapshot($date);
+    $currentDateSnapshot = $this->sourceExtractor->extractSourceSnapshot($dayData);
+    $otherDatesSnapshot = $this->loadOtherDatesSnapshot($date);
+    $previousGlobalSnapshot = $this->mergeSourceSnapshots(
+      $otherDatesSnapshot,
+      $previousDateSnapshot,
+    );
+    $currentGlobalSnapshot = $this->mergeSourceSnapshots(
+      $otherDatesSnapshot,
+      $currentDateSnapshot,
+    );
     $this->discoverDayData($dayData);
 
-    return $this->discoveryRegistrar->purgeRemovedFromSnapshot(
-      $this->sourceExtractor->extractSourceSnapshot($dayData),
+    $deleted = $this->discoveryRegistrar->purgeRemovedFromSnapshot(
+      $currentGlobalSnapshot,
+      array_keys($previousGlobalSnapshot),
     );
+    $this->storeSourceSnapshotData($date, $currentDateSnapshot);
+
+    return $deleted;
   }
 
   /**
@@ -319,6 +347,10 @@ final class IconSyncManager {
     $date = $this->getNextCronDate();
     $currentDate = $this->getCurrentGregorianDate();
 
+    if ($date > $currentDate) {
+      $date = $currentDate;
+    }
+
     if ($currentDate !== $date) {
       $this->discoverDayInternal($currentDate);
     }
@@ -358,6 +390,7 @@ final class IconSyncManager {
     $this->activityRepository->truncateActivity();
     $this->stagingRepository->truncateStaging();
     $this->state->delete(self::STATE_NEXT_CRON_DATE);
+    $this->clearSourceSnapshots();
     $this->clearCronFailureState();
     $this->activityRepository->log('hard_reset', 'Performed a full icon sync hard reset.');
     $this->discoveryRegistrar->invalidateIconCache();
@@ -467,6 +500,123 @@ final class IconSyncManager {
   private function clearCronFailureState(): void {
     $this->state->delete(self::STATE_CRON_FAILURE_DATE);
     $this->state->delete(self::STATE_CRON_FAILURE_COUNT);
+  }
+
+  /**
+   * Stores the source keys discovered for one Gregorian date.
+   *
+   * @param string $date
+   *   Gregorian date in YYYY-MM-DD form.
+   * @param array<string, mixed> $dayData
+   *   Fresh or cached calendar payload.
+   */
+  private function storeSourceSnapshot(string $date, array $dayData): void {
+    $snapshot = $this->sourceExtractor->extractSourceSnapshot($dayData);
+    $this->storeSourceSnapshotData($date, $snapshot);
+  }
+
+  /**
+   * Stores one date's normalized source snapshot and indexes its date.
+   *
+   * @param string $date
+   *   Gregorian date in YYYY-MM-DD form.
+   * @param array<string, array{source_type: string, source_id: string, icons: array<int, string>}> $snapshot
+   *   Source snapshots keyed by source type and ID.
+   */
+  private function storeSourceSnapshotData(string $date, array $snapshot): void {
+    ksort($snapshot);
+    $this->state->set(self::STATE_SOURCE_SNAPSHOT_PREFIX . $date, $snapshot);
+
+    $dates = $this->state->get(self::STATE_SOURCE_SNAPSHOT_DATES, []);
+    $dates = is_array($dates) ? $dates : [];
+    $dates[$date] = TRUE;
+    ksort($dates);
+    $this->state->set(self::STATE_SOURCE_SNAPSHOT_DATES, $dates);
+  }
+
+  /**
+   * Loads the source snapshot previously discovered for one Gregorian date.
+   *
+   * @return array<string, array{source_type: string, source_id: string, icons: array<int, string>}>
+   *   Stored source snapshot.
+   */
+  private function loadSourceSnapshot(string $date): array {
+    $snapshot = $this->state->get(self::STATE_SOURCE_SNAPSHOT_PREFIX . $date, []);
+    if (!is_array($snapshot)) {
+      return [];
+    }
+
+    return array_filter(
+      $snapshot,
+      static fn (mixed $source): bool => is_array($source)
+        && isset($source['source_type'], $source['source_id'], $source['icons'])
+        && is_array($source['icons']),
+    );
+  }
+
+  /**
+   * Loads and merges every stored date snapshot except the selected date.
+   *
+   * @return array<string, array{source_type: string, source_id: string, icons: array<int, string>}>
+   *   Aggregate snapshot still referenced by other dates.
+   */
+  private function loadOtherDatesSnapshot(string $excludedDate): array {
+    $dates = $this->state->get(self::STATE_SOURCE_SNAPSHOT_DATES, []);
+    if (!is_array($dates)) {
+      return [];
+    }
+
+    $snapshots = [];
+    foreach (array_keys($dates) as $date) {
+      if (is_string($date) && $date !== $excludedDate) {
+        $snapshots[] = $this->loadSourceSnapshot($date);
+      }
+    }
+
+    return $this->mergeSourceSnapshots(...$snapshots);
+  }
+
+  /**
+   * Merges source snapshots while retaining every referenced icon delta.
+   *
+   * @param array<string, array{source_type: string, source_id: string, icons: array<int, string>}> ...$snapshots
+   *   Source snapshots to merge.
+   *
+   * @return array<string, array{source_type: string, source_id: string, icons: array<int, string>}>
+   *   Aggregate source snapshot.
+   */
+  private function mergeSourceSnapshots(array ...$snapshots): array {
+    $merged = [];
+    foreach ($snapshots as $snapshot) {
+      foreach ($snapshot as $sourceKey => $source) {
+        if (!isset($merged[$sourceKey])) {
+          $merged[$sourceKey] = $source;
+          continue;
+        }
+
+        $merged[$sourceKey]['icons'] = $source['icons'] + $merged[$sourceKey]['icons'];
+        ksort($merged[$sourceKey]['icons']);
+      }
+    }
+    ksort($merged);
+
+    return $merged;
+  }
+
+  /**
+   * Removes all per-date source snapshots during a hard reset.
+   */
+  private function clearSourceSnapshots(): void {
+    $dates = $this->state->get(self::STATE_SOURCE_SNAPSHOT_DATES, []);
+    if (is_array($dates)) {
+      foreach (array_keys($dates) as $date) {
+        if (is_string($date)) {
+          $this->state->delete(self::STATE_SOURCE_SNAPSHOT_PREFIX . $date);
+        }
+      }
+    }
+
+    $this->state->delete(self::STATE_SOURCE_SNAPSHOT_DATES);
   }
 
   /**

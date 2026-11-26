@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\orthodox_calendar\Controller;
 
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Controller\ControllerBase;
@@ -28,21 +29,25 @@ final class CalendarSaintDataController extends ControllerBase {
    *   Renders saint fragments in isolation for JSON responses.
    * @param \Drupal\Core\PageCache\ResponsePolicy\KillSwitch $pageCacheKillSwitch
    *   Keeps the full saint payload out of Drupal's page-cache backends.
+   * @param \Drupal\Component\Datetime\TimeInterface $time
+   *   Provides the request time used to build the Expires header.
    */
   public function __construct(
     private readonly SaintPagePayloadBuilder $saintPagePayloadBuilder,
     private readonly RendererInterface $renderer,
     private readonly KillSwitch $pageCacheKillSwitch,
+    private readonly TimeInterface $time,
   ) {}
 
   /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static(
+    return new self(
       $container->get('orthodox_calendar.saint_page_payload_builder'),
       $container->get('renderer'),
       $container->get('page_cache_kill_switch'),
+      $container->get('datetime.time'),
     );
   }
 
@@ -107,6 +112,7 @@ final class CalendarSaintDataController extends ControllerBase {
       'url.path',
       'url.query_args:current',
       'url.query_args:fields',
+      'languages:language_interface',
     ]);
     $response->addCacheableDependency($cacheability);
 
@@ -135,6 +141,16 @@ final class CalendarSaintDataController extends ControllerBase {
     $response->setPublic();
     $response->setMaxAge($httpMaxAge);
     $response->setSharedMaxAge($httpMaxAge);
+    if ($httpMaxAge > 0) {
+      // Drupal's internal page cache ignores cache metadata max-age and reads
+      // the expiry from the Expires header instead. Without this the payload
+      // would be stored as Cache::PERMANENT and only ever cleared by cache tag
+      // invalidation.
+      // @see \Drupal\page_cache\StackMiddleware\PageCache::storeResponse()
+      $response->setExpires(
+        (new \DateTimeImmutable('@' . ($this->time->getRequestTime() + $httpMaxAge)))
+      );
+    }
 
     return $response;
   }

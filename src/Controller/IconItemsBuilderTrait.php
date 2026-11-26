@@ -36,10 +36,10 @@ trait IconItemsBuilderTrait {
       foreach ($styledUrls as $delta => $styledUrl) {
         $eventVariant = $event;
         $eventVariant['name'] = trim((string) (($eventVariant['label'] ?? $eventVariant['name'] ?? '') ?: $eventId));
-        $eventVariant['icon_url'] = (string) ($styledUrl['icon_url'] ?? '');
-        $eventVariant['viewer_url'] = (string) ($styledUrl['viewer_url'] ?? '');
-        $eventVariant['icon_caption'] = (string) $eventVariant['name'];
-        $eventVariant['accessible_name'] = $this->buildAccessibleIconName($eventVariant, (int) $delta, (string) $eventVariant['icon_caption']);
+        $eventVariant['icon_url'] = $styledUrl['icon_url'];
+        $eventVariant['viewer_url'] = $styledUrl['viewer_url'];
+        $eventVariant['icon_caption'] = $eventVariant['name'];
+        $eventVariant['accessible_name'] = $this->buildAccessibleIconName($eventVariant, (int) $delta, $eventVariant['icon_caption']);
         $this->appendIconItem($items, $seenItems, IconSourceType::CALENDAR_EVENT, $eventId, (int) $delta, $eventVariant);
       }
     }
@@ -67,8 +67,8 @@ trait IconItemsBuilderTrait {
       $styledUrls = $this->iconRenderResolver->resolveStyledImageUrls(IconSourceType::THEOTOKOS_ICON, $iconId);
       foreach ($styledUrls as $delta => $styledUrl) {
         $iconVariant = $icon;
-        $iconVariant['icon_url'] = (string) ($styledUrl['icon_url'] ?? '');
-        $iconVariant['viewer_url'] = (string) ($styledUrl['viewer_url'] ?? '');
+        $iconVariant['icon_url'] = $styledUrl['icon_url'];
+        $iconVariant['viewer_url'] = $styledUrl['viewer_url'];
         $iconVariant['icon_caption'] = $this->buildIconCaption((string) ($iconVariant['name'] ?? ''));
         $iconVariant['accessible_name'] = $this->buildAccessibleIconName($iconVariant, (int) $delta, (string) $iconVariant['icon_caption']);
         $this->appendIconItem($items, $seenItems, IconSourceType::THEOTOKOS_ICON, $iconId, (int) $delta, $iconVariant);

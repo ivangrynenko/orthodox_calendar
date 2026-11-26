@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Drupal\orthodox_calendar\EventSubscriber;
 
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;

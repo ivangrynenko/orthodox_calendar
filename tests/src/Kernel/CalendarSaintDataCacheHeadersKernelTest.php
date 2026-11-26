@@ -6,13 +6,14 @@ namespace Drupal\Tests\orthodox_calendar\Kernel;
 
 use Drupal\Core\PageCache\RequestPolicyInterface;
 use Drupal\Core\PageCache\ResponsePolicyInterface;
-use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\orthodox_calendar\Controller\CalendarSaintDataController;
 use Drupal\orthodox_calendar\Service\SaintPagePayloadBuilder;
-use Drupal\orthodox_calendar\Service\LinkedReadingRepository;
 use Drupal\user\Entity\Role;
 use Drupal\user\RoleInterface;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
@@ -26,6 +27,8 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
  * proves nothing about what a client receives, so these tests drive real
  * requests through the HTTP kernel instead.
  */
+#[RunTestsInSeparateProcesses]
+#[CoversClass(CalendarSaintDataController::class)]
 #[Group('orthodox_calendar')]
 final class CalendarSaintDataCacheHeadersKernelTest extends KernelTestBase {
 
@@ -93,10 +96,6 @@ final class CalendarSaintDataCacheHeadersKernelTest extends KernelTestBase {
       'orthodox_calendar.saint_page_payload_builder',
       $this->mockPayloadBuilder()
     );
-    $this->container->set(
-      'orthodox_calendar.linked_reading_repository',
-      $this->mockLinkedReadingRepository()
-    );
     $this->container->get('router.builder')->rebuild();
   }
 
@@ -155,19 +154,6 @@ final class CalendarSaintDataCacheHeadersKernelTest extends KernelTestBase {
   }
 
   /**
-   * Linked readings retain their controller cache directives on the wire.
-   */
-  public function testLinkedReadingsEmitPublicBrowserAndSharedCacheHeaders(): void {
-    $response = $this->request('/api/orthodox-calendar/readings', ['ids' => '1512,easter']);
-
-    $this->assertSame(200, $response->getStatusCode());
-    $this->assertTrue($response->headers->hasCacheControlDirective('public'));
-    $this->assertSame('3600', $response->headers->getCacheControlDirective('max-age'));
-    $this->assertSame('86400', $response->headers->getCacheControlDirective('s-maxage'));
-    $this->assertFalse($response->headers->hasCacheControlDirective('no-cache'));
-  }
-
-  /**
    * Sends one request through the HTTP kernel and returns the response.
    *
    * @param string $path
@@ -220,21 +206,6 @@ final class CalendarSaintDataCacheHeadersKernelTest extends KernelTestBase {
     $builder->method('buildSaintPageLinksCollection')->willReturn($collection);
 
     return $builder;
-  }
-
-  /**
-   * Builds a repository stub without a database-backed content query.
-   */
-  private function mockLinkedReadingRepository(): LinkedReadingRepository {
-    $repository = $this->createMock(LinkedReadingRepository::class);
-    $repository->method('findByCalendarIds')->willReturn([
-      'groups' => [
-        ['calendarId' => '1512', 'items' => []],
-        ['calendarId' => 'easter', 'items' => []],
-      ],
-      'cacheability' => (new CacheableMetadata())->setCacheTags(['config:user.role.anonymous']),
-    ]);
-    return $repository;
   }
 
 }

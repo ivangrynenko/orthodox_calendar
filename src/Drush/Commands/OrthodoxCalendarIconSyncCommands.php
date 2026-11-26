@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\orthodox_calendar\Drush\Commands;
 
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\orthodox_calendar\Service\IconSyncManager;
 use Drush\Attributes as CLI;
 use Drush\Commands\AutowireTrait;
@@ -24,10 +26,18 @@ final class OrthodoxCalendarIconSyncCommands extends DrushCommands {
    *
    * @param \Drupal\orthodox_calendar\Service\IconSyncManager $syncManager
    *   The icon sync manager.
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $configFactory
+   *   The config factory.
+   * @param \Drupal\Component\Datetime\TimeInterface $time
+   *   The time service.
    */
   public function __construct(
     #[Autowire(service: 'orthodox_calendar.icon_sync_manager')]
     private readonly IconSyncManager $syncManager,
+    #[Autowire(service: 'config.factory')]
+    private readonly ConfigFactoryInterface $configFactory,
+    #[Autowire(service: 'datetime.time')]
+    private readonly TimeInterface $time,
   ) {
     parent::__construct();
   }
@@ -38,9 +48,25 @@ final class OrthodoxCalendarIconSyncCommands extends DrushCommands {
   #[CLI\Command(name: 'orthodox-calendar:icons-recheck-today')]
   #[CLI\Usage(name: 'drush orthodox-calendar:icons-recheck-today', description: 'Queue icon discovery for the current date.')]
   public function recheckToday(): void {
-    $today = new \DateTimeImmutable('today');
+    $today = (new \DateTimeImmutable('@' . $this->time->getRequestTime()))
+      ->setTimezone($this->getSiteTimezone());
     $count = $this->syncManager->discoverDay($today->format('Y-m-d'));
     $this->logger()->success(dt('Queued @count icon sync items for today.', ['@count' => $count]));
+  }
+
+  /**
+   * Returns the configured site timezone with UTC fallback.
+   */
+  private function getSiteTimezone(): \DateTimeZone {
+    $timezoneName = $this->configFactory->get('system.date')->get('timezone.default');
+    try {
+      return new \DateTimeZone(is_string($timezoneName) && $timezoneName !== ''
+        ? $timezoneName
+        : 'UTC');
+    }
+    catch (\Exception) {
+      return new \DateTimeZone('UTC');
+    }
   }
 
   /**

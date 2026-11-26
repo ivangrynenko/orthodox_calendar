@@ -8,6 +8,7 @@ use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\orthodox_calendar\Service\CalendarApiService;
 use GuzzleHttp\ClientInterface;
+use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -34,6 +35,11 @@ final class CalendarProxyController extends ControllerBase {
   private const ALLOWED_LANGUAGES = ['ru', 'cu', 'en'];
 
   /**
+   * Maximum proxied icon response size.
+   */
+  private const MAX_ICON_BYTES = 8 * 1024 * 1024;
+
+  /**
    * Constructs a new CalendarProxyController object.
    *
    * @param \Drupal\orthodox_calendar\Service\CalendarApiService $calendarApi
@@ -53,7 +59,7 @@ final class CalendarProxyController extends ControllerBase {
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static(
+    return new self(
       $container->get('orthodox_calendar.api'),
       $container->get('http_client'),
       $container->get('config.factory'),
@@ -76,11 +82,11 @@ final class CalendarProxyController extends ControllerBase {
   public function proxyMonth(Request $request, string $year, string $month): JsonResponse {
     $yearInt = (int) $year;
     $monthInt = (int) $month;
-    if (!self::isValidYearMonth($yearInt, $monthInt)) {
+    if (!$this->isValidYearMonth($yearInt, $monthInt)) {
       return new JsonResponse(['error' => 'Invalid year or month.'], 400);
     }
 
-    $lang = self::normalizeRequestedLanguage((string) $request->query->get('lang', 'ru'));
+    $lang = $this->normalizeRequestedLanguage((string) $request->query->get('lang', 'ru'));
 
     $data = $this->calendarApi->getMonthData($yearInt, $monthInt, $lang);
 
@@ -132,7 +138,7 @@ final class CalendarProxyController extends ControllerBase {
       return new Response('Icon not available.', 404);
     }
 
-    $statusCode = (int) $apiResponse->getStatusCode();
+    $statusCode = $apiResponse->getStatusCode();
     if ($statusCode >= 400) {
       return new Response('Icon not available.', 404);
     }
@@ -142,7 +148,12 @@ final class CalendarProxyController extends ControllerBase {
       return new Response('Invalid icon response.', 502);
     }
 
-    $response = new Response((string) $apiResponse->getBody(), 200, [
+    $contents = $this->readBoundedIconBody($apiResponse);
+    if ($contents === NULL) {
+      return new Response('Icon response too large.', 502);
+    }
+
+    $response = new Response($contents, 200, [
       'Content-Type' => $contentType,
       'X-Content-Type-Options' => 'nosniff',
     ]);
@@ -150,6 +161,31 @@ final class CalendarProxyController extends ControllerBase {
     $response->setMaxAge(86400);
 
     return $response;
+  }
+
+  /**
+   * Reads an icon response without allowing an unbounded memory allocation.
+   */
+  private function readBoundedIconBody(ResponseInterface $apiResponse): ?string {
+    if ((int) $apiResponse->getHeaderLine('Content-Length') > self::MAX_ICON_BYTES) {
+      return NULL;
+    }
+
+    $body = $apiResponse->getBody();
+    $contents = '';
+    while (!$body->eof()) {
+      $remaining = self::MAX_ICON_BYTES - strlen($contents);
+      $chunk = $body->read(min(8192, $remaining + 1));
+      if ($chunk === '') {
+        break;
+      }
+      $contents .= $chunk;
+      if (strlen($contents) > self::MAX_ICON_BYTES) {
+        return NULL;
+      }
+    }
+
+    return $contents;
   }
 
   /**
@@ -161,7 +197,7 @@ final class CalendarProxyController extends ControllerBase {
    * @return string
    *   Supported language code.
    */
-  private static function normalizeRequestedLanguage(string $lang): string {
+  private function normalizeRequestedLanguage(string $lang): string {
     $normalized = mb_strtolower(trim($lang));
     return in_array($normalized, self::ALLOWED_LANGUAGES, TRUE) ? $normalized : 'ru';
   }
@@ -177,7 +213,7 @@ final class CalendarProxyController extends ControllerBase {
    * @return bool
    *   TRUE when the request is in supported bounds.
    */
-  private static function isValidYearMonth(int $year, int $month): bool {
+  private function isValidYearMonth(int $year, int $month): bool {
     return $year >= self::MIN_YEAR
       && $year <= self::MAX_YEAR
       && $month >= 1

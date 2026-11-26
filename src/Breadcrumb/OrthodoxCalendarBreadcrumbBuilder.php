@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Drupal\orthodox_calendar\Breadcrumb;
 
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Breadcrumb\Breadcrumb;
 use Drupal\Core\Breadcrumb\BreadcrumbBuilderInterface;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Routing\RouteMatchInterface;
@@ -15,20 +17,21 @@ use Drupal\orthodox_calendar\Service\CalendarApiService;
 /**
  * Provides breadcrumbs for Orthodox Calendar informational pages.
  */
-final class OrthodoxCalendarBreadcrumbBuilder implements BreadcrumbBuilderInterface {
+final readonly class OrthodoxCalendarBreadcrumbBuilder implements BreadcrumbBuilderInterface {
 
   /**
    * Constructs a breadcrumb builder.
    */
   public function __construct(
-    private readonly LanguageManagerInterface $languageManager,
-    private readonly CalendarApiService $calendarApi,
+    private LanguageManagerInterface $languageManager,
+    private CalendarApiService $calendarApi,
+    private TimeInterface $time,
   ) {}
 
   /**
    * {@inheritdoc}
    */
-  public function applies(RouteMatchInterface $route_match): bool {
+  public function applies(RouteMatchInterface $route_match, ?CacheableMetadata $cacheable_metadata = NULL): bool {
     $route_name = $route_match->getRouteName();
     return in_array($route_name, [
       'orthodox_calendar.day',
@@ -42,12 +45,15 @@ final class OrthodoxCalendarBreadcrumbBuilder implements BreadcrumbBuilderInterf
 
   /**
    * {@inheritdoc}
+   *
+   * @SuppressWarnings(PHPMD.NPathComplexity)
+   * @SuppressWarnings(PHPMD.StaticAccess)
    */
   public function build(RouteMatchInterface $route_match): Breadcrumb {
     $langcode = $this->languageManager->getCurrentLanguage()->getId();
     $is_russian = $langcode === 'ru';
     return match ($route_match->getRouteName()) {
-      'orthodox_calendar.day' => $this->buildDayBreadcrumb($is_russian),
+      'orthodox_calendar.day' => $this->buildDayBreadcrumb($route_match, $is_russian),
       'orthodox_calendar.saint' => $this->buildSaintBreadcrumb(
         $route_match,
         $is_russian,
@@ -61,28 +67,6 @@ final class OrthodoxCalendarBreadcrumbBuilder implements BreadcrumbBuilderInterf
         $is_russian,
       ),
     };
-  }
-
-  /**
-   * Builds breadcrumb links for calendar day pages.
-   *
-   * @SuppressWarnings(PHPMD.StaticAccess)
-   */
-  private function buildDayBreadcrumb(bool $isRussian): Breadcrumb {
-    $breadcrumb = new Breadcrumb();
-    $breadcrumb->addCacheContexts([
-      'route',
-      'languages:language_interface',
-    ]);
-    $breadcrumb->setLinks([
-      Link::fromTextAndUrl($isRussian ? 'Главная' : 'Home', Url::fromRoute('<front>')),
-      Link::fromTextAndUrl(
-        $isRussian ? 'Православный календарь' : 'Orthodox calendar',
-        Url::fromRoute('<none>'),
-      ),
-    ]);
-
-    return $breadcrumb;
   }
 
   /**
@@ -107,6 +91,30 @@ final class OrthodoxCalendarBreadcrumbBuilder implements BreadcrumbBuilderInterf
       Link::fromTextAndUrl($isRussian ? 'Главная' : 'Home', Url::fromRoute('<front>')),
       Link::fromTextAndUrl($isRussian ? 'Православный календарь' : 'Orthodox calendar', Url::fromRoute('orthodox_calendar.today')),
       Link::fromTextAndUrl($title, Url::fromRoute('<none>')),
+    ]);
+
+    return $breadcrumb;
+  }
+
+  /**
+   * Builds breadcrumb links for a calendar day page.
+   *
+   * @SuppressWarnings(PHPMD.StaticAccess)
+   */
+  private function buildDayBreadcrumb(RouteMatchInterface $route_match, bool $isRussian): Breadcrumb {
+    $year = (string) ($route_match->getParameter('year') ?? '');
+    $month = (string) ($route_match->getParameter('month') ?? '');
+    $day = (string) ($route_match->getParameter('day') ?? '');
+
+    $breadcrumb = new Breadcrumb();
+    $breadcrumb->addCacheContexts([
+      'route',
+      'languages:language_interface',
+    ]);
+    $breadcrumb->setLinks([
+      Link::fromTextAndUrl($isRussian ? 'Главная' : 'Home', Url::fromRoute('<front>')),
+      Link::fromTextAndUrl($isRussian ? 'Православный календарь' : 'Orthodox calendar', Url::fromRoute('orthodox_calendar.today')),
+      Link::fromTextAndUrl($this->formatBreadcrumbDayTitle($year, $month, $day, $isRussian), Url::fromRoute('<none>')),
     ]);
 
     return $breadcrumb;
@@ -153,8 +161,13 @@ final class OrthodoxCalendarBreadcrumbBuilder implements BreadcrumbBuilderInterf
     ]);
     $breadcrumb->addCacheTags([
       $this->calendarApi->cacheTag(),
-      "orthodox_calendar:month:$year:$month",
+      sprintf('orthodox_calendar:month:%s:%s', $year, $month),
     ]);
+    $breadcrumb->addCacheableDependency(
+      (new CacheableMetadata())->setCacheMaxAge(
+        $this->calendarApi->getDayCacheMaxAge($this->time->getRequestTime()),
+      ),
+    );
 
     $breadcrumb->setLinks([
       Link::fromTextAndUrl($isRussian ? 'Главная' : 'Home', Url::fromRoute('<front>')),
@@ -192,12 +205,16 @@ final class OrthodoxCalendarBreadcrumbBuilder implements BreadcrumbBuilderInterf
     ]);
     $breadcrumb->addCacheTags([
       $this->calendarApi->cacheTag(),
-      "orthodox_calendar:month:$year:$month",
+      sprintf('orthodox_calendar:month:%s:%s', $year, $month),
     ]);
+    $breadcrumb->addCacheableDependency(
+      (new CacheableMetadata())->setCacheMaxAge(
+        $this->calendarApi->getDayCacheMaxAge($this->time->getRequestTime()),
+      ),
+    );
 
     $breadcrumb->setLinks([
       Link::fromTextAndUrl($isRussian ? 'Главная' : 'Home', Url::fromRoute('<front>')),
-      Link::fromTextAndUrl($isRussian ? 'Православный календарь' : 'Orthodox calendar', Url::fromRoute('orthodox_calendar.today')),
       Link::fromTextAndUrl($this->formatBreadcrumbDayTitle($year, $month, $day, $isRussian), Url::fromRoute('orthodox_calendar.day', [
         'year' => $year,
         'month' => $month,
@@ -250,7 +267,7 @@ final class OrthodoxCalendarBreadcrumbBuilder implements BreadcrumbBuilderInterf
       return $isRussian ? 'День' : 'Day';
     }
 
-    $date = new \DateTimeImmutable("$year-$month-$day");
+    $date = new \DateTimeImmutable(sprintf('%s-%s-%s', $year, $month, $day));
     if (!$isRussian) {
       return $date->format('F j, Y');
     }
@@ -270,7 +287,7 @@ final class OrthodoxCalendarBreadcrumbBuilder implements BreadcrumbBuilderInterf
       '12' => 'декабря',
     ];
 
-    $monthName = $months[$date->format('m')] ?? $date->format('m');
+    $monthName = $months[$date->format('m')];
     return $date->format('j') . ' ' . $monthName . ' ' . $date->format('Y');
   }
 

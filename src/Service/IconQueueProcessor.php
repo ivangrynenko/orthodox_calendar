@@ -18,8 +18,6 @@ class IconQueueProcessor {
 
   /**
    * Logger channel for queue processing failures.
-   *
-   * @var \Psr\Log\LoggerInterface
    */
   private readonly LoggerInterface $logger;
 

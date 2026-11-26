@@ -16,6 +16,17 @@ class IconPathResolver {
   private const BASE_DIRECTORY = 'public://orthodox-calendar/icons';
 
   /**
+   * Image filename extensions accepted for locally stored remote icons.
+   */
+  private const ALLOWED_IMAGE_EXTENSIONS = [
+    'gif',
+    'jpeg',
+    'jpg',
+    'png',
+    'webp',
+  ];
+
+  /**
    * Constructs the resolver.
    */
   public function __construct(
@@ -29,15 +40,22 @@ class IconPathResolver {
   public function buildLocalUri(string $sourceType, string $sourceId, int $iconDelta, string $remoteUrl): ?string {
     $path = (string) (parse_url($remoteUrl, PHP_URL_PATH) ?? '');
     $basename = basename(rawurldecode($path));
-    if ($basename === '' || $basename === '.' || $basename === '..') {
+    $basename = $this->normalizeSafeIconBasename($basename);
+    if ($basename === NULL) {
       return NULL;
     }
+
+    $sourceDirectory = sprintf(
+      '%s-%s',
+      $this->sanitizeDirectoryName($sourceId . '-' . $iconDelta),
+      substr(hash('sha256', $sourceId), 0, 12),
+    );
 
     return sprintf(
       '%s/%s/%s/%s',
       self::BASE_DIRECTORY,
       $this->sanitizeDirectoryName($sourceType),
-      $this->sanitizeDirectoryName($sourceId . '-' . $iconDelta),
+      $sourceDirectory,
       $basename,
     );
   }
@@ -99,6 +117,28 @@ class IconPathResolver {
   private function sanitizeDirectoryName(string $value): string {
     $sanitized = preg_replace('/[^A-Za-z0-9_.-]+/', '-', $value) ?? '';
     return trim($sanitized, '-.') ?: 'item';
+  }
+
+  /**
+   * Returns a normalized image basename, or NULL for unsafe extensions.
+   */
+  private function normalizeSafeIconBasename(string $basename): ?string {
+    if ($basename === '' || $basename === '.' || $basename === '..') {
+      return NULL;
+    }
+
+    $extension = mb_strtolower(pathinfo($basename, PATHINFO_EXTENSION));
+    if (!in_array($extension, self::ALLOWED_IMAGE_EXTENSIONS, TRUE)) {
+      return NULL;
+    }
+
+    $extensionLength = strlen($extension) + 1;
+    $name = substr($basename, 0, -$extensionLength);
+    if ($name === '') {
+      return NULL;
+    }
+
+    return $name . '.' . $extension;
   }
 
 }
