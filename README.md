@@ -17,16 +17,17 @@ Drupal 11 integration for the Orthodox calendar API at
 - Icon sync: icons are discovered from the API, downloaded through a queue and
   managed at `/admin/config/services/orthodox-calendar/icon-sync`.
 
-Requires Drupal core block, image and node modules.
+Requires Drupal core block and image modules.
 
 ## Submodules
 
 | Module | Enable when | Requires |
 |--------|-------------|----------|
 | `orthodox_calendar_algolia` | The site indexes day and saint pages into Algolia. Uses the `search_api.server.algolia` server and `search_api.index.algolia_search_index` index config for credentials and index name. | `drupal/search_api_algolia` |
+| `orthodox_calendar_linked_readings` | The site has node content linked to calendar days or saints and shows it as "readings" on day and saint pages (`/api/orthodox-calendar/readings`). | Drupal core `node` |
 | `orthodox_calendar_simple_sitemap` | The site publishes day and saint URLs in its XML sitemap, with optional weekly regeneration on cron. | `drupal/simple_sitemap` |
 
-Neither contrib dependency is required by this package; the site must require
+The contrib dependencies are not required by this package; the site must require
 it before enabling the submodule (see `suggest` in `composer.json`).
 
 ## Installation
