@@ -86,47 +86,59 @@
     getProxyBaseUrl() {
       const defaultProxyPath = '/api/orthodox-calendar/proxy/month';
       const configured = drupalSettings?.orthodoxCalendar?.proxy_url;
+      const helpers = window.OrthodoxCalendarHelpers;
 
-      if (typeof configured !== 'string' || configured.trim() === '') {
-        return defaultProxyPath;
-      }
-
-      const url = new URL(configured, window.location.origin);
-      if (url.origin !== window.location.origin) {
-        return defaultProxyPath;
-      }
-
-      if (!url.pathname.startsWith(defaultProxyPath)) {
-        return defaultProxyPath;
-      }
-
-      return url.pathname;
+      return helpers?.normalizeProxyBaseUrl(
+        configured,
+        window.location.origin,
+        defaultProxyPath,
+      ) || defaultProxyPath;
     }
 
     /**
-     * Returns the API home URL.
+     * Returns the configured API home URL, or an empty string.
+     *
+     * The default lives only in orthodox_calendar.settings:api_url.
      */
     getApiHomeUrl() {
-      const defaultApiUrl = 'https://api.ispovednik.org';
       const configured = drupalSettings?.orthodoxCalendar?.api_home_url;
 
       if (typeof configured !== 'string' || configured.trim() === '') {
-        return defaultApiUrl;
+        return '';
       }
 
       try {
         return new URL(configured, window.location.origin).toString();
       }
       catch (error) {
-        return defaultApiUrl;
+        return '';
       }
+    }
+
+    /**
+     * Returns a Drupal-generated, language-aware calendar day URL.
+     */
+    getDayUrl(year, month, day) {
+      const configured = drupalSettings?.orthodoxCalendar?.day_url_template;
+      const template = typeof configured === 'string' && configured.trim() !== ''
+        ? configured
+        : '/orthodox-calendar/__YEAR__/__MONTH__/__DAY__';
+
+      return template
+        .replace('__YEAR__', String(year))
+        .replace('__MONTH__', String(month).padStart(2, '0'))
+        .replace('__DAY__', String(day).padStart(2, '0'));
     }
 
     /**
      * Fetch month data with caching.
      */
     async getMonth(year, month) {
-      const cacheKey = `month-${year}-${month}`;
+      const configuredLanguage = drupalSettings?.orthodoxCalendar?.language;
+      const language = typeof configuredLanguage === 'string'
+        ? configuredLanguage
+        : 'ru';
+      const cacheKey = `month-${language}-${year}-${month}`;
       const cached = this.cache.get(cacheKey);
       if (cached && cached.expiresAt > Date.now()) {
         return cached.data;
@@ -134,9 +146,15 @@
 
       // Use local proxy to avoid CORS.
       const baseUrl = this.getProxyBaseUrl();
-      const requestUrl = new URL(`${baseUrl}/${year}/${month}`, window.location.origin);
-      requestUrl.searchParams.set('lang', 'ru');
-      const response = await fetch(requestUrl.toString(), {
+      const helpers = window.OrthodoxCalendarHelpers;
+      const requestUrl = helpers?.buildMonthProxyUrl(
+        baseUrl,
+        window.location.origin,
+        year,
+        month,
+        language,
+      ) || `${baseUrl}/${year}/${month}?lang=${encodeURIComponent(language)}`;
+      const response = await fetch(requestUrl, {
         cache: 'no-store',
       });
       if (!response.ok) {
@@ -157,10 +175,11 @@
       this.container = container;
       this.api = api;
       this.state = null;
+      this.renderRequestId = 0;
     }
 
     init() {
-      const now = new Date();
+      const now = this.getTodayDate();
       const activeDate = this.getActiveDateFromPath();
 
       this.state = {
@@ -188,14 +207,15 @@
     }
 
     async fetchAndRender() {
+      const requestId = ++this.renderRequestId;
       const year = this.state.currentDate.getFullYear();
       const month = this.state.currentDate.getMonth() + 1;
-      const prevMonthRef = month === 1
-        ? {year: year - 1, month: 12}
-        : {year, month: month - 1};
-      const nextMonthRef = month === 12
-        ? {year: year + 1, month: 1}
-        : {year, month: month + 1};
+      const helpers = window.OrthodoxCalendarHelpers;
+      const prevMonthRef = helpers?.getAdjacentMonth(year, month, -1);
+      const nextMonthRef = helpers?.getAdjacentMonth(year, month, 1);
+      const isCurrentRequest = () => requestId === this.renderRequestId
+        && this.state.currentDate.getFullYear() === year
+        && this.state.currentDate.getMonth() + 1 === month;
 
       let monthData;
       try {
@@ -203,38 +223,58 @@
         // for better tooltips on overflow cells and should never block render.
         monthData = await this.api.getMonth(year, month);
       } catch (error) {
-        console.warn('Orthodox Calendar:', error);
-        this.renderError();
+        if (isCurrentRequest()) {
+          console.warn('Orthodox Calendar:', error);
+          this.renderError();
+        }
         return;
       }
 
+      if (!isCurrentRequest()) {
+        return;
+      }
+
+      // Render required current-month data immediately. Neighboring months
+      // enrich overflow-cell tooltips when their optional requests settle.
+      this.render(monthData);
+
       const [prevResult, nextResult] = await Promise.allSettled([
-        this.api.getMonth(prevMonthRef.year, prevMonthRef.month),
-        this.api.getMonth(nextMonthRef.year, nextMonthRef.month),
+        prevMonthRef
+          ? this.api.getMonth(prevMonthRef.year, prevMonthRef.month)
+          : Promise.resolve({}),
+        nextMonthRef
+          ? this.api.getMonth(nextMonthRef.year, nextMonthRef.month)
+          : Promise.resolve({}),
       ]);
+      if (!isCurrentRequest()) {
+        return;
+      }
+
       const prevMonthData = prevResult.status === 'fulfilled' ? prevResult.value : {};
       const nextMonthData = nextResult.status === 'fulfilled' ? nextResult.value : {};
       this.render(monthData, prevMonthData, nextMonthData);
-      this.prefetchAdjacentMonths(year, month);
     }
 
     renderError() {
       const message = document.createElement('div');
       message.className = 'messages messages--error';
-      message.textContent = Drupal.t('Ошибка загрузки данных календаря.');
+      message.textContent = this.t('Unable to load calendar data.', {}, 'Ошибка загрузки данных календаря.');
       this.container.replaceChildren(message);
     }
 
     render(monthData, prevMonthData = {}, nextMonthData = {}) {
       const year = this.state.currentDate.getFullYear();
       const month = this.state.currentDate.getMonth();
-      const today = new Date();
+      const today = this.getTodayDate();
+      const helpers = window.OrthodoxCalendarHelpers;
+      const previousMonth = helpers?.getAdjacentMonth(year, month + 1, -1);
+      const followingMonth = helpers?.getAdjacentMonth(year, month + 1, 1);
       const prevMonthDate = new Date(year, month - 1, 1);
       const nextMonthDate = new Date(year, month + 1, 1);
       const prevMonthLabel = this.getMonthYearLabel(prevMonthDate);
       const nextMonthLabel = this.getMonthYearLabel(nextMonthDate);
-      const prevMonthTooltip = Drupal.t('Предыдущий месяц: @month', {'@month': prevMonthLabel});
-      const nextMonthTooltip = Drupal.t('Следующий месяц: @month', {'@month': nextMonthLabel});
+      const prevMonthTooltip = this.t('Previous month: @month', {'@month': prevMonthLabel}, 'Предыдущий месяц: @month');
+      const nextMonthTooltip = this.t('Next month: @month', {'@month': nextMonthLabel}, 'Следующий месяц: @month');
       const isOnTodayPath = Boolean(this.state.activeDate && this.isSameDay(this.state.activeDate, today));
       const isCurrentMonthToday = this.state.currentDate.getFullYear() === today.getFullYear()
         && this.state.currentDate.getMonth() === today.getMonth();
@@ -243,18 +283,18 @@
       const calendar = document.createElement('div');
       calendar.className = 'orthodox-calendar';
       calendar.setAttribute('role', 'group');
-      calendar.setAttribute('aria-label', Drupal.t('Православный календарь'));
+      calendar.setAttribute('aria-label', this.t('Orthodox calendar', {}, 'Православный календарь'));
 
       const header = document.createElement('div');
       header.className = 'orthodox-calendar__header';
       const headerMain = document.createElement('div');
       headerMain.className = 'orthodox-calendar__header-main';
 
-      const prevButton = this.createMonthButton('prev', prevMonthTooltip);
+      const prevButton = this.createMonthButton('prev', prevMonthTooltip, !previousMonth);
       const title = document.createElement('span');
       title.className = 'orthodox-calendar__title';
       title.textContent = `${this.getMonthName(month)} ${year}`;
-      const nextButton = this.createMonthButton('next', nextMonthTooltip);
+      const nextButton = this.createMonthButton('next', nextMonthTooltip, !followingMonth);
 
       headerMain.append(prevButton, title, nextButton);
       header.appendChild(headerMain);
@@ -263,7 +303,7 @@
       const grid = document.createElement('div');
       grid.className = 'orthodox-calendar__grid';
       grid.setAttribute('role', 'grid');
-      grid.setAttribute('aria-label', Drupal.t('Календарная сетка'));
+      grid.setAttribute('aria-label', this.t('Calendar grid', {}, 'Календарная сетка'));
       this.appendDayNames(grid);
       grid.appendChild(this.getGridFragment(year, month, monthData, prevMonthData, nextMonthData, today));
       calendar.appendChild(grid);
@@ -277,8 +317,12 @@
       const headerActions = document.createElement('div');
       headerActions.className = 'orthodox-calendar__header-actions orthodox-calendar__header-actions--below-grid';
       headerActions.appendChild(this.createTodayButton(isTodayButtonDisabled));
-      metaActions.append(headerActions, this.createWebmasterLink());
-      meta.appendChild(metaActions);
+      metaActions.appendChild(headerActions);
+      meta.append(metaActions, this.createRelatedLinks());
+      const webmasterLink = this.createWebmasterLink();
+      if (webmasterLink) {
+        meta.appendChild(webmasterLink);
+      }
       calendar.appendChild(meta);
 
       const tooltip = document.createElement('div');
@@ -291,11 +335,13 @@
       this.attachEvents();
     }
 
-    createMonthButton(direction, label) {
+    createMonthButton(direction, label, disabled = false) {
       const button = document.createElement('button');
+      button.type = 'button';
       button.className = `orthodox-calendar__btn js-${direction}-month`;
       button.setAttribute('aria-label', label);
       button.dataset.dateLabel = label;
+      button.disabled = disabled;
       button.appendChild(this.createMonthButtonIcon(direction));
 
       return button;
@@ -322,13 +368,13 @@
 
     appendDayNames(grid) {
       [
-        [Drupal.t('Пн'), false],
-        [Drupal.t('Вт'), false],
-        [Drupal.t('Ср'), false],
-        [Drupal.t('Чт'), false],
-        [Drupal.t('Пт'), false],
-        [Drupal.t('Сб'), true],
-        [Drupal.t('Вс'), true],
+        [this.t('Mon', {}, 'Пн'), false],
+        [this.t('Tue', {}, 'Вт'), false],
+        [this.t('Wed', {}, 'Ср'), false],
+        [this.t('Thu', {}, 'Чт'), false],
+        [this.t('Fri', {}, 'Пт'), false],
+        [this.t('Sat', {}, 'Сб'), true],
+        [this.t('Sun', {}, 'Вс'), true],
       ].forEach(([label, isWeekend]) => {
         const dayName = document.createElement('div');
         dayName.className = `orthodox-calendar__day-name${isWeekend ? ' orthodox-calendar__day-name--weekend' : ''}`;
@@ -358,13 +404,32 @@
             ? new Date(year, month - 1, adjacentDay)
             : new Date(year, month + 1, adjacentDay);
           const adjacentDataSource = dayNumber < 1 ? prevMonthData : nextMonthData;
-          const adjacentClasses = ['orthodox-calendar__day', 'orthodox-calendar__day--adjacent', 'js-orthodox-calendar-day'];
+          const adjacentClasses = ['orthodox-calendar__day', 'orthodox-calendar__day--adjacent'];
           if (isSunday) {
             adjacentClasses.push('orthodox-calendar__day--sunday');
           }
           const adjacentDateStr = this.formatIsoDate(adjacentDate);
+          const helpers = window.OrthodoxCalendarHelpers;
+          const adjacentYear = adjacentDate.getFullYear();
+          const isSupportedYear = helpers?.isSupportedYear
+            ? helpers.isSupportedYear(adjacentYear)
+            : adjacentYear >= 1900 && adjacentYear <= 2200;
+          if (!isSupportedYear) {
+            adjacentClasses.push('orthodox-calendar__day--disabled');
+            fragment.appendChild(this.createDisabledDay({
+              className: adjacentClasses.join(' '),
+              label: adjacentDay,
+            }));
+            continue;
+          }
+
+          adjacentClasses.push('js-orthodox-calendar-day');
           const adjacentDayData = adjacentDataSource?.[adjacentDateStr];
-          const adjacentUrl = `/orthodox-calendar/${adjacentDate.getFullYear()}/${String(adjacentDate.getMonth() + 1).padStart(2, '0')}/${String(adjacentDate.getDate()).padStart(2, '0')}`;
+          const adjacentUrl = this.api.getDayUrl(
+            adjacentYear,
+            adjacentDate.getMonth() + 1,
+            adjacentDate.getDate(),
+          );
           const adjacentTooltipData = this.getTooltipData(adjacentDayData, adjacentDate);
           const adjacentAriaLabel = this.buildAriaLabel(adjacentTooltipData);
 
@@ -507,7 +572,7 @@
           classes.push('orthodox-calendar__day--holiday');
         }
 
-        const dayUrl = `/orthodox-calendar/${year}/${String(month + 1).padStart(2, '0')}/${String(dayNumber).padStart(2, '0')}`;
+        const dayUrl = this.api.getDayUrl(year, month + 1, dayNumber);
         const tooltipData = this.getTooltipData(dayData, date);
         const ariaLabel = this.buildAriaLabel(tooltipData);
 
@@ -522,6 +587,15 @@
       }
 
       return fragment;
+    }
+
+    createDisabledDay(options) {
+      const day = document.createElement('span');
+      day.className = options.className;
+      day.setAttribute('aria-disabled', 'true');
+      day.textContent = String(options.label);
+
+      return day;
     }
 
     createDayLink(options) {
@@ -561,6 +635,9 @@
           }
         });
         prev.addEventListener('click', () => {
+          if (prev.disabled) {
+            return;
+          }
           this.state.currentDate.setMonth(this.state.currentDate.getMonth() - 1);
           this.fetchAndRender();
         });
@@ -582,6 +659,9 @@
           }
         });
         next.addEventListener('click', () => {
+          if (next.disabled) {
+            return;
+          }
           this.state.currentDate.setMonth(this.state.currentDate.getMonth() + 1);
           this.fetchAndRender();
         });
@@ -631,26 +711,29 @@
 
     getMonthName(idx) {
       return [
-        Drupal.t('Январь'), Drupal.t('Февраль'), Drupal.t('Март'), Drupal.t('Апрель'),
-        Drupal.t('Май'), Drupal.t('Июнь'), Drupal.t('Июль'), Drupal.t('Август'),
-        Drupal.t('Сентябрь'), Drupal.t('Октябрь'), Drupal.t('Ноябрь'), Drupal.t('Декабрь')
+        this.t('January', {}, 'Январь'), this.t('February', {}, 'Февраль'),
+        this.t('March', {}, 'Март'), this.t('April', {}, 'Апрель'),
+        this.t('May', {}, 'Май'), this.t('June', {}, 'Июнь'),
+        this.t('July', {}, 'Июль'), this.t('August', {}, 'Август'),
+        this.t('September', {}, 'Сентябрь'), this.t('October', {}, 'Октябрь'),
+        this.t('November', {}, 'Ноябрь'), this.t('December', {}, 'Декабрь')
       ][idx];
     }
 
     getMonthNameGenitive(idx) {
       return [
-        Drupal.t('января'),
-        Drupal.t('февраля'),
-        Drupal.t('марта'),
-        Drupal.t('апреля'),
-        Drupal.t('мая'),
-        Drupal.t('июня'),
-        Drupal.t('июля'),
-        Drupal.t('августа'),
-        Drupal.t('сентября'),
-        Drupal.t('октября'),
-        Drupal.t('ноября'),
-        Drupal.t('декабря'),
+        this.t('January', {}, 'января', 'Genitive month name'),
+        this.t('February', {}, 'февраля', 'Genitive month name'),
+        this.t('March', {}, 'марта', 'Genitive month name'),
+        this.t('April', {}, 'апреля', 'Genitive month name'),
+        this.t('May', {}, 'мая', 'Genitive month name'),
+        this.t('June', {}, 'июня', 'Genitive month name'),
+        this.t('July', {}, 'июля', 'Genitive month name'),
+        this.t('August', {}, 'августа', 'Genitive month name'),
+        this.t('September', {}, 'сентября', 'Genitive month name'),
+        this.t('October', {}, 'октября', 'Genitive month name'),
+        this.t('November', {}, 'ноября', 'Genitive month name'),
+        this.t('December', {}, 'декабря', 'Genitive month name'),
       ][idx];
     }
 
@@ -662,17 +745,10 @@
       return d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth() && d1.getDate() === d2.getDate();
     }
 
-    prefetchAdjacentMonths(year, month) {
-      const prev = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
-      const next = month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
-      this.api.getMonth(prev.year, prev.month).catch(() => {});
-      this.api.getMonth(next.year, next.month).catch(() => {});
-    }
-
     createTodayButton(disabled) {
-      const todayLabel = Drupal.t('Сегодня');
-      const ariaLabel = Drupal.t('Перейти к сегодняшнему дню');
-      const tooltipTitle = Drupal.t('На сегодня');
+      const todayLabel = this.t('Today', {}, 'Сегодня');
+      const ariaLabel = this.t('Go to today', {}, 'Перейти к сегодняшнему дню');
+      const tooltipTitle = this.t('Today', {}, 'На сегодня');
       const button = document.createElement('button');
       button.type = 'button';
       button.className = `orthodox-calendar__today-btn js-orthodox-calendar-today${disabled ? ' orthodox-calendar__today-btn--disabled' : ''}`;
@@ -700,29 +776,36 @@
     }
 
     getTodayUrl() {
-      const calendarRoot = '/orthodox-calendar';
-      const rawPath = window.location.pathname || '';
-      const normalizedPath = rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath;
-      const markerIndex = normalizedPath.lastIndexOf(calendarRoot);
-      const prefix = markerIndex > -1 ? normalizedPath.slice(0, markerIndex) : '';
+      const configured = drupalSettings?.orthodoxCalendar?.today_url;
+      if (typeof configured === 'string' && configured.trim() !== '') {
+        return configured;
+      }
 
-      const now = new Date();
-      const year = String(now.getFullYear());
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      const day = String(now.getDate()).padStart(2, '0');
-      return `${prefix}${calendarRoot}/${year}/${month}/${day}`;
+      const now = this.getTodayDate();
+      return this.api.getDayUrl(
+        now.getFullYear(),
+        now.getMonth() + 1,
+        now.getDate(),
+      );
+    }
+
+    getTodayDate() {
+      const configured = drupalSettings?.orthodoxCalendar?.today_date;
+      const parsed = window.OrthodoxCalendarHelpers?.parseCalendarDate(configured);
+
+      return parsed || new Date();
     }
 
     createLegend() {
       const legend = document.createElement('ul');
       legend.className = 'orthodox-calendar__legend';
-      legend.setAttribute('aria-label', Drupal.t('Условные обозначения'));
+      legend.setAttribute('aria-label', this.t('Legend', {}, 'Условные обозначения'));
 
       [
-        ['today', Drupal.t('— сегодня')],
-        ['fasting', Drupal.t('— посты')],
-        ['holiday', Drupal.t('— праздники')],
-        ['memorial', Drupal.t('— поминовение усопших')],
+        ['today', this.t('— today', {}, '— сегодня')],
+        ['fasting', this.t('— fasting', {}, '— посты')],
+        ['holiday', this.t('— feasts', {}, '— праздники')],
+        ['memorial', this.t('— memorials', {}, '— поминовение усопших')],
       ].forEach(([type, label]) => {
         const item = document.createElement('li');
         item.className = 'orthodox-calendar__legend-item';
@@ -740,22 +823,56 @@
     }
 
     createWebmasterLink() {
+      const apiHomeUrl = this.api.getApiHomeUrl();
+      if (!apiHomeUrl) {
+        return null;
+      }
+
       const wrapper = document.createElement('div');
       wrapper.className = 'orthodox-calendar__webmaster-link';
 
       const link = document.createElement('a');
       link.className = 'orthodox-calendar__webmaster-link-anchor';
-      link.href = this.api.getApiHomeUrl();
+      link.href = apiHomeUrl;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.textContent = Drupal.t('Вебмастеру');
+      link.textContent = this.t('Webmaster', {}, 'Вебмастеру');
       wrapper.appendChild(link);
 
       return wrapper;
     }
 
+    createRelatedLinks() {
+      const navigation = document.createElement('nav');
+      navigation.className = 'orthodox-calendar__related-links';
+      navigation.setAttribute('aria-label', this.t('Orthodox calendar sections', {}, 'Разделы православного календаря'));
+
+      const list = document.createElement('ul');
+      const configuredUrls = drupalSettings?.orthodoxCalendar?.related_urls || {};
+      [
+        ['fasting', this.t('Fasting calendar', {}, 'Календарь постов')],
+        ['easter', this.t('Great Lent and Pascha', {}, 'Великий пост и Пасха')],
+        ['lent_types', this.t('Types of fasting', {}, 'Виды поста')],
+      ].forEach(([key, label]) => {
+        const url = configuredUrls[key];
+        if (typeof url !== 'string' || url.trim() === '') {
+          return;
+        }
+
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = url;
+        link.textContent = label;
+        item.appendChild(link);
+        list.appendChild(item);
+      });
+
+      navigation.appendChild(list);
+      return navigation;
+    }
+
     getTooltipData(dayData, date) {
-      const dateLabel = `${date.getDate()} ${this.getMonthNameGenitive(date.getMonth())} ${date.getFullYear()} ${Drupal.t('г.')}`;
+      const dateLabel = this.formatDateLabel(date);
       const julianLabel = this.formatJulianDate(dayData?.julianDate || dayData?.julian_date);
       const titleItems = this.getTooltipTitleItems(dayData);
       const weekLabel = titleItems
@@ -768,7 +885,7 @@
         .join('. ');
       const fastingLabel = dayData?.fasting?.description || '';
       const noWedding = Boolean(dayData?.noWedding ?? dayData?.no_wedding);
-      const weddingLabel = noWedding ? Drupal.t('Браковенчание не совершается') : '';
+      const weddingLabel = noWedding ? this.t('Weddings are not celebrated', {}, 'Браковенчание не совершается') : '';
 
       return {
         dateLabel,
@@ -1004,7 +1121,10 @@
       if (label.includes('Поминовение усопших')) {
         return label;
       }
-      return `${label}. ${Drupal.t('Поминовение усопших')}`;
+      if (label.includes('Commemoration of the departed')) {
+        return label;
+      }
+      return `${label}. ${this.t('Commemoration of the departed', {}, 'Поминовение усопших')}`;
     }
 
     getWeekLabel(dayData) {
@@ -1055,7 +1175,63 @@
       if (!parsed) {
         return '';
       }
-      return `${parsed.getDate()} ${this.getMonthNameGenitive(parsed.getMonth())} ${Drupal.t('ст. ст.')}`;
+      if (this.isRussianLanguage()) {
+        return this.t(
+          '@day @month O.S.',
+          {
+            '@day': parsed.getDate(),
+            '@month': this.getMonthNameGenitive(parsed.getMonth()),
+          },
+          '@day @month ст. ст.',
+        );
+      }
+
+      return this.t('@month @day O.S.', {
+        '@month': this.getMonthName(parsed.getMonth()),
+        '@day': parsed.getDate(),
+      });
+    }
+
+    formatDateLabel(date) {
+      if (this.isRussianLanguage()) {
+        return this.t(
+          '@day @month @year',
+          {
+            '@day': date.getDate(),
+            '@month': this.getMonthNameGenitive(date.getMonth()),
+            '@year': `${date.getFullYear()} г.`,
+          },
+          '@day @month @year',
+        );
+      }
+
+      return this.t('@month @day, @year', {
+        '@month': this.getMonthName(date.getMonth()),
+        '@day': date.getDate(),
+        '@year': date.getFullYear(),
+      });
+    }
+
+    isRussianLanguage() {
+      const configuredLanguage = drupalSettings?.orthodoxCalendar?.language;
+      return typeof configuredLanguage === 'string'
+        && configuredLanguage.toLowerCase().startsWith('ru');
+    }
+
+    t(source, args = {}, russianFallback = '', context = '') {
+      const options = context ? {context} : {};
+      const translatedTemplate = Drupal.t(source, {}, options);
+      if (this.isRussianLanguage() && russianFallback && translatedTemplate === source) {
+        return this.replacePlaceholders(russianFallback, args);
+      }
+
+      return Drupal.t(source, args, options);
+    }
+
+    replacePlaceholders(template, args) {
+      return Object.keys(args).reduce((result, placeholder) => (
+        result.split(placeholder).join(args[placeholder])
+      ), template);
     }
 
     parseIsoDate(value) {

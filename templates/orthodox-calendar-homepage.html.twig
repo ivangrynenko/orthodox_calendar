@@ -1,0 +1,41 @@
+{#
+/**
+ * @file
+ * Static skeleton for the client-rendered homepage calendar summary.
+ *
+ * The markup is permanently cacheable. Today's data is fetched in the browser
+ * and written into the placeholders below, so the ribbon never goes stale in a
+ * CDN cache. Without JavaScript the skeleton stays a plain calendar link.
+ */
+#}
+<article class="calendar-ribbon calendar-ribbon--without-icon"
+  aria-labelledby="orthodox-calendar-homepage-label"
+  data-orthodox-today
+  data-api-base="{{ js_settings.api_base }}"
+  data-lang="{{ js_settings.lang }}"
+  data-timezone="{{ js_settings.timezone }}"
+  data-saint-links="{{ js_settings.saint_links }}"
+  data-day-url-base="{{ js_settings.day_url_base }}"
+  data-icon-proxy-pattern="{{ js_settings.icon_proxy_pattern }}"
+  data-t-old-style="{{ 'Old style: @date'|t }}"
+  data-t-more="{{ 'More commemorations today: @count'|t }}"
+  data-t-fasting="{{ 'Fasting day'|t }}"
+  data-t-no-fast="{{ 'No fast'|t }}"
+  data-t-icon-alt="{{ 'Icon of a saint commemorated today'|t }}">
+  <div class="calendar-ribbon__content">
+    <p class="calendar-ribbon__eyebrow">
+      {% trans %}Today{% endtrans %}<span data-oc-eyebrow-rest hidden> · <span data-oc-weekday></span>, <time data-oc-time></time></span>
+    </p>
+
+    <h2 id="orthodox-calendar-homepage-label" data-oc-heading>
+      <a href="{{ calendar_url }}">{% trans %}Orthodox Calendar{% endtrans %}</a>
+    </h2>
+
+    <div class="calendar-ribbon__meta" data-oc-meta></div>
+  </div>
+
+  <a class="calendar-ribbon__cta" data-oc-cta href="{{ calendar_url }}">
+    {% trans %}Orthodox Calendar{% endtrans %}
+    <span>{% trans %}Saints and icons of the day{% endtrans %}</span>
+  </a>
+</article>
