@@ -6,6 +6,7 @@ namespace Drupal\orthodox_calendar\Drush\Commands;
 
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\orthodox_calendar\Service\IconRelocator;
 use Drupal\orthodox_calendar\Service\IconSyncManager;
 use Drush\Attributes as CLI;
 use Drush\Commands\AutowireTrait;
@@ -30,6 +31,8 @@ final class OrthodoxCalendarIconSyncCommands extends DrushCommands {
    *   The config factory.
    * @param \Drupal\Component\Datetime\TimeInterface $time
    *   The time service.
+   * @param \Drupal\orthodox_calendar\Service\IconRelocator $relocator
+   *   The icon relocator.
    */
   public function __construct(
     #[Autowire(service: 'orthodox_calendar.icon_sync_manager')]
@@ -38,6 +41,8 @@ final class OrthodoxCalendarIconSyncCommands extends DrushCommands {
     private readonly ConfigFactoryInterface $configFactory,
     #[Autowire(service: 'datetime.time')]
     private readonly TimeInterface $time,
+    #[Autowire(service: 'orthodox_calendar.icon_relocator')]
+    private readonly IconRelocator $relocator,
   ) {
     parent::__construct();
   }
@@ -175,6 +180,34 @@ final class OrthodoxCalendarIconSyncCommands extends DrushCommands {
   public function pruneLogs(): void {
     $deleted = $this->syncManager->pruneActivity();
     $this->logger()->success(dt('Deleted @count old icon sync activity rows.', ['@count' => $deleted]));
+  }
+
+  /**
+   * Moves stored icons to the current sha256-suffixed directories.
+   *
+   * @param array{apply: bool} $options
+   *   Command options.
+   */
+  #[CLI\Command(name: 'orthodox-calendar:icons-relocate')]
+  #[CLI\Option(name: 'apply', description: 'Move files and update the registry. Without it the command only reports.')]
+  #[CLI\Usage(name: 'drush orthodox-calendar:icons-relocate', description: 'Report which icon files would move.')]
+  #[CLI\Usage(name: 'drush orthodox-calendar:icons-relocate --apply', description: 'Move icon files and update their registry rows.')]
+  public function relocate(array $options = ['apply' => FALSE]): void {
+    $apply = (bool) $options['apply'];
+    $counts = $this->relocator->relocate($apply);
+    $arguments = [];
+    foreach ($counts as $key => $count) {
+      $arguments['@' . $key] = $count;
+    }
+    if (!$apply) {
+      $this->logger()->success(dt('Dry run. Checked @checked icon rows: @relocated would move, @missing are missing locally, @unchanged already in place, @skipped without a valid path. Run again with --apply to make the changes.', $arguments));
+      return;
+    }
+
+    $this->logger()->success(dt('Checked @checked icon rows: @relocated moved, @missing missing locally (marked for download), @failed failed, @unchanged already in place, @skipped without a valid path.', $arguments));
+    if ($counts['failed'] > 0) {
+      $this->logger()->warning(dt('@count icon files could not be moved; see the file system permissions.', ['@count' => $counts['failed']]));
+    }
   }
 
   /**

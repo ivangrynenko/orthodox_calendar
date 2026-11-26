@@ -161,20 +161,38 @@ ahoy drush locale:import ru web/modules/custom/orthodox_calendar/translations/or
 Add the same `locale:check` and `locale:update` pair to the deploy script, so
 that Russian labels are in place on the remote environments.
 
-## 7. Re-sync icons
+## 7. Relocate icons
 
-Local icon paths now end in a sha256 prefix. Requeue the registry so files
-are downloaded to the new paths:
+Local icon paths now end in a sha256 prefix of the source ID. The downloader
+writes to the `local_uri` stored in the registry, so existing rows keep
+their old paths until they are relocated. Do not delete the old directories
+by hand, because the registry still points at them.
+
+First run a dry run. It changes nothing and reports how many files would
+move:
+
+```bash
+ahoy drush orthodox-calendar:icons-relocate
+```
+
+Then apply it. This moves each file into its new directory, removes old
+directories left empty, updates `local_uri` and `relative_local_url`, and
+invalidates the `orthodox_calendar:icons` cache tag:
+
+```bash
+ahoy drush orthodox-calendar:icons-relocate --apply
+```
+
+Rows whose old file was already missing are marked `missing_local`. To
+download them to the new paths, run:
 
 ```bash
 ahoy drush orthodox-calendar:icons-recheck-all
 ahoy drush orthodox-calendar:icons-process-queue 500
 ```
 
-Cron also drains the queue. Old directories under
-`public://orthodox-calendar/icons` can be removed after the queue is empty.
-`orthodox-calendar:icons-hard-reset` followed by a month-by-month recheck also
-works, but it empties every icon until the queue catches up.
+Run the relocation on every environment after the code deploy. It is safe to
+re-run: a second run reports every row as already in place.
 
 ## 8. Check
 

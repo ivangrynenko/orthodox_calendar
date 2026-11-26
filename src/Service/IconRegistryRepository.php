@@ -228,6 +228,42 @@ class IconRegistryRepository {
   }
 
   /**
+   * Loads the location fields of every registry row.
+   *
+   * @return array<int, array<string, mixed>>
+   *   Rows with id, source key, remote URL, local URI and status.
+   */
+  public function loadAllLocations(): array {
+    return $this->database->select('orthodox_calendar_icon_registry', 'r')
+      ->fields('r', [
+        'id',
+        'source_type',
+        'source_id',
+        'icon_delta',
+        'remote_url',
+        'local_uri',
+        'status',
+      ])
+      ->orderBy('id', 'ASC')
+      ->execute()
+      ->fetchAll(FetchAs::Associative);
+  }
+
+  /**
+   * Updates the stored local location of one registry row.
+   */
+  public function updateLocation(int $id, string $localUri, string $relativeLocalUrl): void {
+    $this->database->update('orthodox_calendar_icon_registry')
+      ->fields([
+        'local_uri' => $localUri,
+        'relative_local_url' => $relativeLocalUrl,
+        'updated_at' => $this->time->getRequestTime(),
+      ])
+      ->condition('id', $id)
+      ->execute();
+  }
+
+  /**
    * Deletes one registry row by source key.
    */
   public function delete(string $sourceType, string $sourceId, int $iconDelta): bool {
