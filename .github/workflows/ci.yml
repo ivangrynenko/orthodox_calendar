@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phpcs:
+    name: PHPCS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-phpcs-${{ runner.os }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-phpcs-${{ runner.os }}-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run PHPCS
+        run: vendor/bin/phpcs
+
+  phpunit:
+    name: PHPUnit (unit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: module
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+          extensions: gd, pdo_sqlite
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-phpunit-${{ runner.os }}-${{ hashFiles('module/composer.json') }}
+          restore-keys: composer-phpunit-${{ runner.os }}-
+
+      - name: Create Drupal harness
+        run: |
+          composer create-project drupal/recommended-project:^11.4 drupal --no-interaction --no-progress
+          composer -d drupal require --dev drupal/core-dev:^11.4 -W --no-interaction --no-progress
+          # Submodule unit tests mock classes from these contrib dependencies
+          # (e.g. the Algolia SDK pulled in by search_api_algolia).
+          composer -d drupal require drupal/search_api_algolia:^3.1 drupal/simple_sitemap:^4.1 -W --no-interaction --no-progress
+
+      - name: Place module in harness
+        run: |
+          mkdir -p drupal/web/modules/custom/orthodox_calendar
+          rsync -a --exclude .git --exclude vendor --exclude drupal module/ drupal/web/modules/custom/orthodox_calendar/
+
+      # Kernel tests are not run in CI yet: they need a database
+      # (SIMPLETEST_DB) and a service container, which this job does not
+      # provision. Run them locally in a full site environment.
+      - name: Run unit tests
+        working-directory: drupal
+        run: |
+          status=0
+          while IFS= read -r dir; do
+            echo "::group::${dir}"
+            vendor/bin/phpunit -c web/core "${dir}" || status=1
+            echo "::endgroup::"
+          done < <(find web/modules/custom/orthodox_calendar -path '*/tests/src/Unit' -type d | sort)
+          exit "${status}"
+
+  js:
+    name: JS tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run node tests
+        run: node --test js/*.test.js

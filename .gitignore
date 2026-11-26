@@ -1,0 +1,7 @@
+/vendor/
+/composer.lock
+node_modules/
+/.drupal/
+.phpunit.cache/
+.idea/
+.DS_Store
