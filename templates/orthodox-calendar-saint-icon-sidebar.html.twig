@@ -1,0 +1,54 @@
+{#
+/**
+ * @file
+ * Sidebar icon slideshow for full saint pages.
+ *
+ * Available variables:
+ * - items: Prepared icon gallery items for the current saint.
+ * - saint: Saint page variable array.
+ * - gallery_id: Gallery identifier used by the icon viewer.
+ * - label: Accessible gallery label.
+ */
+#}
+{% if items %}
+  {% set is_single = items|length == 1 %}
+  {% set saint_name = saint.name|default('') %}
+  <section class="orthodox-calendar-saint-sidebar-icons" aria-label="{{ label|default('Галерея икон святого'|t) }}">
+    <div class="icon-gallery icon-gallery--sidebar icon-gallery--saint-sidebar{{ is_single ? ' icon-gallery--single' : '' }} js-orthodox-icon-gallery" role="region" aria-label="{{ label|default('Галерея икон святого'|t) }}">
+      <div class="icon-gallery__track-shell">
+        {% if not is_single %}
+          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--left js-orthodox-icon-gallery-arrow-left" aria-label="{{ 'Прокрутить влево'|t }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+        {% endif %}
+
+        <div class="icon-gallery__track-wrapper">
+          <div class="icon-gallery__track js-orthodox-icon-gallery-track">
+            {% for item in items %}
+              {% set card_name = item.accessible_name|default(item.icon_caption|default(item.name|default(saint_name))) %}
+              <button
+                type="button"
+                class="icon-card icon-card--sidebar{{ is_single ? ' icon-card--single' : '' }} js-orthodox-icon-card"
+                data-gallery="{{ gallery_id }}"
+                data-viewer-src="{{ item.viewer_url }}"
+                data-title="{{ card_name }}"
+                data-tooltip="{{ card_name }}"
+                aria-label="{{ 'Открыть: @name'|t({'@name': card_name}) }}"
+              >
+                <span class="icon-card__image-wrap">
+                  <img src="{{ item.icon_url }}" alt="" loading="lazy" decoding="async">
+                </span>
+              </button>
+            {% endfor %}
+          </div>
+        </div>
+
+        {% if not is_single %}
+          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--right js-orthodox-icon-gallery-arrow-right" aria-label="{{ 'Прокрутить вправо'|t }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 6 15 12 9 18"/></svg>
+          </button>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+{% endif %}

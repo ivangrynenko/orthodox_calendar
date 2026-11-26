@@ -1,0 +1,15 @@
+<?php
+
+/**
+ * @file
+ * Orthodox Calendar Algolia integration hooks.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_cron().
+ */
+function orthodox_calendar_algolia_cron(): void {
+  \Drupal::service('orthodox_calendar_algolia.sync_manager')->runCron();
+}

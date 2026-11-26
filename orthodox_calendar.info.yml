@@ -1,0 +1,9 @@
+name: "Orthodox Calendar"
+type: module
+description: "Provides a JavaScript-driven church calendar block and day pages consuming the calendar API via a same-origin proxy to avoid CORS/CSP issues."
+core_version_requirement: ^9 || ^10 || ^11
+package: "Custom"
+dependencies:
+  - drupal:block
+  - drupal:image
+  - drupal:node

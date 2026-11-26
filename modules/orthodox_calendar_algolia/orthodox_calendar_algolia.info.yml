@@ -1,0 +1,8 @@
+name: "Orthodox Calendar Algolia"
+type: module
+description: "Indexes Orthodox Calendar day and saint pages into Algolia."
+core_version_requirement: ^9 || ^10 || ^11
+package: "Custom"
+dependencies:
+  - drupal:orthodox_calendar
+  - drupal:search_api_algolia

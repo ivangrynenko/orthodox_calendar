@@ -1,0 +1,5 @@
+api_url: 'https://api.ispovednik.org'
+saint_pages_public_indexable: true
+icon_sync_cron_limit: 10
+icon_sync_log_retention_days: 30
+icon_sync_batch_chunk: 25

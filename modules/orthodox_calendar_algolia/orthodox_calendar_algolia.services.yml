@@ -1,0 +1,56 @@
+services:
+  orthodox_calendar_algolia.metadata_builder:
+    class: Drupal\orthodox_calendar_algolia\Service\CalendarMetadataBuilder
+    arguments:
+      - '@config.factory'
+      - '@url_generator'
+
+  orthodox_calendar_algolia.search_text_builder:
+    class: Drupal\orthodox_calendar_algolia\Service\CalendarSearchTextBuilder
+
+  orthodox_calendar_algolia.document_builder:
+    class: Drupal\orthodox_calendar_algolia\Service\CalendarAlgoliaDocumentBuilder
+    arguments:
+      - '%orthodox_calendar_algolia.chunk_char_limit%'
+
+  orthodox_calendar_algolia.state_repository:
+    class: Drupal\orthodox_calendar_algolia\Service\DatabaseCalendarAlgoliaStateRepository
+    arguments:
+      - '@database'
+
+  orthodox_calendar_algolia.sync_manager:
+    class: Drupal\orthodox_calendar_algolia\Service\CalendarAlgoliaSyncManager
+    arguments:
+      - '@orthodox_calendar_algolia.page_synchronizer'
+      - '@orthodox_calendar_algolia.page_collector'
+      - '@config.factory'
+      - '@datetime.time'
+      - '@state'
+
+  orthodox_calendar_algolia.page_synchronizer:
+    class: Drupal\orthodox_calendar_algolia\Service\CalendarAlgoliaPageSynchronizer
+    arguments:
+      - '@orthodox_calendar_algolia.state_repository'
+      - '@orthodox_calendar_algolia.client'
+
+  orthodox_calendar_algolia.page_collector:
+    class: Drupal\orthodox_calendar_algolia\Service\CalendarAlgoliaPageCollector
+    arguments:
+      - '@config.factory'
+      - '@orthodox_calendar.api'
+      - '@orthodox_calendar.saint_page_publication_policy'
+      - '@orthodox_calendar_algolia.metadata_builder'
+      - '@orthodox_calendar_algolia.search_text_builder'
+      - '@orthodox_calendar.liturgical_text_row_normalizer'
+
+  orthodox_calendar_algolia.client:
+    class: Drupal\orthodox_calendar_algolia\Service\SearchApiAlgoliaClient
+    arguments:
+      - '@config.factory'
+      - '@orthodox_calendar_algolia.index_factory'
+
+  orthodox_calendar_algolia.index_factory:
+    class: Drupal\orthodox_calendar_algolia\Service\SearchApiAlgoliaIndexFactory
+
+parameters:
+  orthodox_calendar_algolia.chunk_char_limit: 950
