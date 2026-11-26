@@ -29,7 +29,7 @@ final class EasterController extends ControllerBase {
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static(
+    return new self(
       $container->get('orthodox_calendar.api'),
     );
   }
@@ -106,8 +106,7 @@ final class EasterController extends ControllerBase {
     $today = new \DateTimeImmutable('now', $timezone);
     $currentYear = (int) $today->format('Y');
 
-    $easterThisYear = ($this->calendarApi->getEasterDate($currentYear) ?? $this->calculateOrthodoxEasterGregorian($currentYear, $timezone))
-      ->setTimezone($timezone);
+    $easterThisYear = $this->getEasterDate($currentYear, $timezone);
     $brightToThisYear = $easterThisYear->modify('+6 days');
 
     $displayYear = $currentYear;
@@ -117,8 +116,7 @@ final class EasterController extends ControllerBase {
 
     $easter = $displayYear === $currentYear
       ? $easterThisYear
-      : ($this->calendarApi->getEasterDate($displayYear) ?? $this->calculateOrthodoxEasterGregorian($displayYear, $timezone))
-        ->setTimezone($timezone);
+      : $this->getEasterDate($displayYear, $timezone);
 
     $lentFrom = $easter->modify('-48 days');
     $lentTo = $easter->modify('-1 day');
@@ -163,6 +161,17 @@ final class EasterController extends ControllerBase {
       'bright_from' => $this->formatRussianDate($brightFrom),
       'bright_to' => $this->formatRussianDate($brightTo),
     ];
+  }
+
+  /**
+   * Resolves Pascha in the site timezone without shifting the API date.
+   */
+  private function getEasterDate(int $year, \DateTimeZone $timezone): \DateTimeImmutable {
+    $apiDate = $this->calendarApi->getEasterDate($year);
+
+    return $apiDate instanceof \DateTimeImmutable
+      ? $this->calendarApi->reinterpretCalendarDate($apiDate, $timezone)
+      : $this->calculateOrthodoxEasterGregorian($year, $timezone);
   }
 
   /**
@@ -463,7 +472,7 @@ final class EasterController extends ControllerBase {
       '12' => 'декабря',
     ];
 
-    return $date->format('j') . ' ' . ($months[$date->format('m')] ?? '');
+    return $date->format('j') . ' ' . $months[$date->format('m')];
   }
 
   /**
@@ -490,12 +499,10 @@ final class EasterController extends ControllerBase {
 
     // Julian date represented as a Gregorian date with the same Y-m-d,
     // then shifted.
-    $julianLike = new \DateTimeImmutable(sprintf('%04d-%02d-%02d', $year, $month, $day), new \DateTimeZone('UTC'));
+    $julianLike = new \DateTimeImmutable(sprintf('%04d-%02d-%02d', $year, $month, $day), $timezone);
     $deltaDays = intdiv($year, 100) - intdiv($year, 400) - 2;
 
-    return $julianLike
-      ->modify('+' . $deltaDays . ' days')
-      ->setTimezone($timezone);
+    return $julianLike->modify('+' . $deltaDays . ' days');
   }
 
 }

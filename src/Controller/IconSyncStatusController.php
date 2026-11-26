@@ -24,7 +24,7 @@ final class IconSyncStatusController extends ControllerBase {
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static($container->get('orthodox_calendar.icon_sync_manager'));
+    return new self($container->get('orthodox_calendar.icon_sync_manager'));
   }
 
   /**
@@ -65,6 +65,9 @@ final class IconSyncStatusController extends ControllerBase {
           $this->t('Next cron discovery date: @date', ['@date' => (string) $summary['next_cron_date']]),
           $this->t('Activity retention: @days days', ['@days' => (string) $summary['retention_days']]),
         ],
+      ],
+      '#cache' => [
+        'max-age' => 0,
       ],
     ];
   }

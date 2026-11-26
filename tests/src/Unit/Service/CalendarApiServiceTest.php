@@ -15,22 +15,58 @@ use Drupal\orthodox_calendar\Service\CalendarApiService;
 use Drupal\Tests\UnitTestCase;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\MockObject\MockObject;
+use Psr\Http\Message\RequestInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Tests the CalendarApiService service.
+ * Tests CalendarApiService.
  */
 #[CoversClass(CalendarApiService::class)]
 #[Group('orthodox_calendar')]
 final class CalendarApiServiceTest extends UnitTestCase {
+
+  /**
+   * Verifies day and render caches can share one refresh boundary.
+   */
+  public function testDayCacheExpirationUsesAlignedBoundaries(): void {
+    $history = [];
+    $service = $this->createServiceWithHistory($history);
+
+    $this->assertSame(900, $service->getDayCacheExpiration(0));
+    $this->assertSame(900, $service->getDayCacheExpiration(899));
+    $this->assertSame(1800, $service->getDayCacheExpiration(900));
+    $this->assertSame(900, $service->getDayCacheMaxAge(0));
+    $this->assertSame(1, $service->getDayCacheMaxAge(899));
+  }
+
+  /**
+   * Verifies civil calendar dates do not shift when applying a timezone.
+   */
+  public function testReinterpretCalendarDatePreservesCivilDate(): void {
+    $history = [];
+    $service = $this->createServiceWithHistory($history);
+    $apiDate = new \DateTimeImmutable('2026-04-12 00:00:00 UTC');
+
+    $localDate = $service->reinterpretCalendarDate(
+      $apiDate,
+      new \DateTimeZone('America/New_York'),
+    );
+
+    $this->assertSame('2026-04-12', $localDate->format('Y-m-d'));
+    $this->assertSame('America/New_York', $localDate->getTimezone()->getName());
+  }
 
   /**
    * Original bypass token env var value before each test.
@@ -94,6 +130,30 @@ final class CalendarApiServiceTest extends UnitTestCase {
     $this->assertSame(['events' => []], $service->getDayData('2026', '04', '12'));
     $this->assertCount(1, $history);
     $this->assertSame('ci-test-token', $history[0]['request']->getHeaderLine('X-Ispovednik-CI-Bypass'));
+  }
+
+  /**
+   * Verifies day requests and cache IDs vary by requested language.
+   */
+  public function testGetDayDataUsesRequestedLanguage(): void {
+    $history = [];
+    $service = $this->createServiceWithHistory($history, [
+      new Response(200, [], json_encode([
+        'data' => [
+          '2026-04-12' => ['dayOfWeek' => 'Sunday'],
+        ],
+      ], \JSON_THROW_ON_ERROR)),
+    ]);
+
+    $this->assertSame(
+      ['dayOfWeek' => 'Sunday'],
+      $service->getDayData('2026', '04', '12', 'en'),
+    );
+    $this->assertCount(1, $history);
+    $this->assertStringContainsString(
+      '/api/v1/calendar/day/2026-04-12?lang=en',
+      (string) $history[0]['request']->getUri(),
+    );
   }
 
   /**
@@ -279,9 +339,10 @@ final class CalendarApiServiceTest extends UnitTestCase {
       );
 
     $service = new CalendarApiService($httpClient, $cache, $configFactory, $loggerFactory, $state, $cacheTagsInvalidator, $this->createLock());
-    $map = $service->getHymnographyByIds(['478']);
+    /** @var array<int|string, array<string, mixed>> $map */
+    $map = $service->getHymnographyByIds([478]);
 
-    $this->assertArrayHasKey('478', $map);
+    $this->assertArrayHasKey(478, $map);
   }
 
   /**
@@ -344,6 +405,319 @@ final class CalendarApiServiceTest extends UnitTestCase {
     $this->assertCount(2, $map);
     $this->assertArrayHasKey('saint-01', $map);
     $this->assertArrayHasKey('saint-02', $map);
+  }
+
+  /**
+   * Verifies a healthy multi-ID batch still costs a single upstream call.
+   */
+  public function testGetHymnographyByIdsUsesOneRequestWhenBatchSucceeds(): void {
+    $requestedIdSets = [];
+    $cache = $this->createIsolationCache();
+    $cache->expects($this->once())->method('set');
+
+    $service = $this->createIsolationService($requestedIdSets, [], $cache);
+    $map = $service->getHymnographyByIds(['175', '176', '177']);
+
+    $this->assertCount(3, $map);
+    $this->assertCount(1, $requestedIdSets);
+    $this->assertSame(['175', '176', '177'], $requestedIdSets[0]);
+  }
+
+  /**
+   * Verifies one failing upstream ID cannot suppress the healthy saints.
+   *
+   * Reproduces the production fixture where saint 177 returns HTTP 500 while
+   * every other ID in the 27 January batch returns HTTP 200.
+   */
+  public function testGetHymnographyByIdsIsolatesSingleFailingId(): void {
+    $requestedIdSets = [];
+    $cache = $this->createIsolationCache();
+    // Partial results must never land under the full-set aggregate cache ID.
+    $cache->expects($this->never())->method('set');
+    $logger = $this->createMock(LoggerInterface::class);
+    $logger->expects($this->once())
+      ->method('warning')
+      ->with(
+        $this->stringContains('isolated'),
+        $this->callback(static function (array $context): bool {
+          return $context['@count'] === 1
+            && str_contains((string) $context['@ids'], '177 (status: 500')
+            && !str_contains((string) $context['@ids'], 'Bypass');
+        }),
+      );
+
+    $service = $this->createIsolationService($requestedIdSets, ['177'], $cache, $logger);
+    $map = $service->getHymnographyByIds(['175', '176', '177', '178', '179', '180', '181']);
+
+    $this->assertSame(
+      ['175', '176', '178', '179', '180', '181'],
+      $this->stringKeys($map),
+    );
+    $this->assertArrayNotHasKey('177', $map);
+
+    // Isolation must reduce the failing ID to an individual request and stop.
+    $this->assertSame(1, $this->countRequestsFor($requestedIdSets, '177'));
+    // Binary splitting needs at most 2n-1 upstream calls for n IDs.
+    $this->assertLessThanOrEqual(13, count($requestedIdSets));
+  }
+
+  /**
+   * Verifies an individually failing ID is not retried in a loop.
+   */
+  public function testGetHymnographyByIdsStopsRetryingIndividualFailingId(): void {
+    $requestedIdSets = [];
+    $cache = $this->createIsolationCache();
+    $cache->expects($this->never())->method('set');
+
+    $service = $this->createIsolationService($requestedIdSets, ['177'], $cache);
+    $map = $service->getHymnographyByIds(['177']);
+
+    $this->assertSame([], $map);
+    $this->assertSame([['177']], $requestedIdSets);
+  }
+
+  /**
+   * Verifies isolation also protects akathist and canon batches.
+   */
+  public function testGetAkathistsByIdsIsolatesFailingId(): void {
+    $requestedIdSets = [];
+    $cache = $this->createIsolationCache();
+    $cache->expects($this->never())->method('set');
+
+    $service = $this->createIsolationService($requestedIdSets, ['177'], $cache);
+    $map = $service->getAkathistsByIds(['176', '177', '178']);
+
+    $this->assertSame(['176', '178'], $this->stringKeys($map));
+    $this->assertContains(['177'], $requestedIdSets);
+  }
+
+  /**
+   * Verifies a fully recovered batch is still cached under the aggregate ID.
+   */
+  public function testGetHymnographyByIdsCachesWhenIsolationRecoversEveryId(): void {
+    $requestedIdSets = [];
+    $cache = $this->createIsolationCache();
+    $cache->expects($this->once())
+      ->method('set')
+      ->with(
+        $this->stringStartsWith('orthodox_calendar:hymnography:ru:'),
+        $this->callback(static fn (array $map): bool => count($map) === 4),
+        CacheBackendInterface::CACHE_PERMANENT,
+        $this->isArray(),
+      );
+
+    // Only the initial four-ID request fails; every subset then succeeds.
+    $service = $this->createIsolationService($requestedIdSets, [], $cache, NULL, 10, [
+      ['301', '302', '303', '304'],
+    ]);
+    $map = $service->getHymnographyByIds(['301', '302', '303', '304']);
+
+    $this->assertSame(['301', '302', '303', '304'], $this->stringKeys($map));
+    $this->assertCount(3, $requestedIdSets);
+  }
+
+  /**
+   * Verifies a gateway-level outage is not amplified into a retry tree.
+   */
+  public function testGetHymnographyByIdsDoesNotSplitOnEndpointWideFailure(): void {
+    $requestedIdSets = [];
+    $cache = $this->createIsolationCache();
+    $cache->expects($this->never())->method('set');
+    $logger = $this->createMock(LoggerInterface::class);
+    // The outage is reported once, and never as an isolated saint ID.
+    $logger->expects($this->once())->method('error');
+    $logger->expects($this->never())->method('warning');
+
+    $ids = ['175', '176', '177', '178', '179', '180', '181'];
+    $service = $this->createIsolationService($requestedIdSets, $ids, $cache, $logger, 10, [], 503);
+    $map = $service->getHymnographyByIds($ids);
+
+    $this->assertSame([], $map);
+    $this->assertCount(1, $requestedIdSets);
+  }
+
+  /**
+   * Verifies a transport failure with no response stops after one request.
+   *
+   * A connect or read timeout costs the full request timeout, so splitting
+   * would turn one timeout into a tree of them.
+   */
+  public function testGetHymnographyByIdsDoesNotSplitOnTransportFailure(): void {
+    $requestedIdSets = [];
+    $cache = $this->createIsolationCache();
+    $cache->expects($this->never())->method('set');
+
+    $ids = ['175', '176', '177', '178', '179', '180', '181'];
+    $service = $this->createIsolationService($requestedIdSets, $ids, $cache, NULL, 10, [], 0);
+    $map = $service->getHymnographyByIds($ids);
+
+    $this->assertSame([], $map);
+    $this->assertCount(1, $requestedIdSets);
+  }
+
+  /**
+   * Verifies an endpoint-wide failure mid-isolation stops that subtree.
+   */
+  public function testGetHymnographyByIdsStopsIsolationWhenEndpointFails(): void {
+    $requestedIdSets = [];
+    $cache = $this->createIsolationCache();
+    $cache->expects($this->never())->method('set');
+
+    // Every request fails with a rate limit, which no subset can avoid.
+    $ids = ['201', '202', '203', '204'];
+    $service = $this->createIsolationService($requestedIdSets, $ids, $cache, NULL, 10, [], 429);
+    $map = $service->getHymnographyByIds($ids);
+
+    $this->assertSame([], $map);
+    $this->assertCount(1, $requestedIdSets);
+  }
+
+  /**
+   * Returns the map keys as strings.
+   *
+   * PHP casts numeric string array keys to integers, so saint IDs need
+   * normalising before comparison.
+   *
+   * @param array<string|int, mixed> $map
+   *   Payload map keyed by saint ID.
+   *
+   * @return array<int, string>
+   *   Saint IDs as strings.
+   */
+  private function stringKeys(array $map): array {
+    return array_map(static fn ($key): string => (string) $key, array_keys($map));
+  }
+
+  /**
+   * Creates a cache mock that always misses.
+   */
+  private function createIsolationCache(): CacheBackendInterface&MockObject {
+    $cache = $this->createMock(CacheBackendInterface::class);
+    $cache->method('get')->willReturn(FALSE);
+
+    return $cache;
+  }
+
+  /**
+   * Counts upstream requests that asked for exactly one saint ID.
+   *
+   * @param array<int, array<int, string>> $requestedIdSets
+   *   Captured ID sets requested upstream.
+   * @param string $id
+   *   Saint ID that must have been requested on its own.
+   *
+   * @return int
+   *   Number of matching requests.
+   */
+  private function countRequestsFor(array $requestedIdSets, string $id): int {
+    $matches = 0;
+    foreach ($requestedIdSets as $requested) {
+      if ($requested === [$id]) {
+        $matches++;
+      }
+    }
+
+    return $matches;
+  }
+
+  /**
+   * Creates a service whose upstream fails for the supplied saint IDs.
+   *
+   * @param array<int, array<int, string>> $requestedIdSets
+   *   Mutable capture of the ID sets requested upstream, in order.
+   * @param array<int, string> $failingIds
+   *   Saint IDs that make any containing request return HTTP 500.
+   * @param \Drupal\Core\Cache\CacheBackendInterface $cache
+   *   Cache backend mock.
+   * @param \Psr\Log\LoggerInterface|null $logger
+   *   Optional logger mock.
+   * @param int $batchSize
+   *   Batch size used for both hymnography and liturgical text requests.
+   * @param array<int, array<int, string>> $failingIdSets
+   *   Exact ID sets that must fail regardless of the failing IDs.
+   * @param int $failureStatus
+   *   HTTP status returned for a failing request, or 0 to simulate a transport
+   *   failure that never receives a response, such as a connect timeout.
+   */
+  private function createIsolationService(
+    array &$requestedIdSets,
+    array $failingIds,
+    CacheBackendInterface $cache,
+    ?LoggerInterface $logger = NULL,
+    int $batchSize = 10,
+    array $failingIdSets = [],
+    int $failureStatus = 500,
+  ): CalendarApiService {
+    $configFactory = $this->createMock(ConfigFactoryInterface::class);
+    $loggerFactory = $this->createMock(LoggerChannelFactoryInterface::class);
+    $state = $this->createMock(StateInterface::class);
+    $cacheTagsInvalidator = $this->createMock(CacheTagsInvalidatorInterface::class);
+    $config = $this->createMock(ImmutableConfig::class);
+
+    $config->method('get')->with('api_url')->willReturn('https://api.ispovednik.org');
+    $configFactory->method('get')
+      ->with('orthodox_calendar.settings')
+      ->willReturn($config);
+    $state->method('get')
+      ->with(CalendarApiService::API_URL_OVERRIDE_STATE_KEY, '')
+      ->willReturn('');
+    $loggerFactory->method('get')
+      ->with('orthodox_calendar')
+      ->willReturn($logger ?? $this->createMock(LoggerInterface::class));
+
+    $handler = function (RequestInterface $request) use (&$requestedIdSets, $failingIds, $failingIdSets, $failureStatus): PromiseInterface {
+      $ids = $this->extractRequestedIds((string) $request->getUri());
+      $requestedIdSets[] = $ids;
+
+      $failed = array_intersect($ids, $failingIds) !== []
+        || in_array($ids, $failingIdSets, TRUE);
+      if ($failed && $failureStatus === 0) {
+        return Create::rejectionFor(new ConnectException('cURL error 28: Operation timed out', $request));
+      }
+      if ($failed) {
+        return Create::promiseFor(new Response($failureStatus, [], json_encode([
+          'error' => ['message' => 'Upstream failure'],
+        ], \JSON_THROW_ON_ERROR)));
+      }
+
+      $data = array_map(
+        static fn (string $id): array => ['id' => $id, 'troparia' => [['text' => 'T-' . $id]]],
+        $ids,
+      );
+
+      return Create::promiseFor(new Response(200, [], json_encode(
+        ['data' => $data],
+        \JSON_THROW_ON_ERROR,
+      )));
+    };
+
+    $httpClient = new Client(['handler' => HandlerStack::create($handler)]);
+
+    $service = new class($httpClient, $cache, $configFactory, $loggerFactory, $state, $cacheTagsInvalidator, $this->createLock()) extends CalendarApiService {
+
+      /**
+       * Batch size applied to both hymnography and liturgical text requests.
+       */
+      public int $testBatchSize = 10;
+
+      /**
+       * {@inheritdoc}
+       */
+      protected function getHymnographyBatchSize(): int {
+        return $this->testBatchSize;
+      }
+
+      /**
+       * {@inheritdoc}
+       */
+      protected function getLiturgicalTextBatchSize(): int {
+        return $this->testBatchSize;
+      }
+
+    };
+    $service->testBatchSize = $batchSize;
+
+    return $service;
   }
 
   /**

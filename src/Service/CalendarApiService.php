@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Drupal\orthodox_calendar\Service;
 
+use Psr\Http\Message\ResponseInterface;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Lock\LockBackendInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\State\StateInterface;
 use GuzzleHttp\ClientInterface;
@@ -21,6 +23,7 @@ use Psr\Log\LoggerInterface;
  */
 class CalendarApiService {
 
+  use CalendarBatchIsolationTrait;
   use CalendarLiturgicalTextApiTrait;
   use CalendarHymnographyApiTrait;
 
@@ -43,6 +46,11 @@ class CalendarApiService {
    * Cache tag for all calendar data.
    */
   const CACHE_TAG = 'orthodox_calendar:data';
+
+  /**
+   * Lifetime of date-specific API payloads.
+   */
+  public const DAY_CACHE_TTL = 900;
 
   /**
    * Minimum Gregorian year accepted by proxy/service.
@@ -145,8 +153,6 @@ class CalendarApiService {
 
   /**
    * The logger channel.
-   *
-   * @var \Psr\Log\LoggerInterface
    */
   protected LoggerInterface $logger;
 
@@ -167,6 +173,8 @@ class CalendarApiService {
    *   The cache tags invalidator.
    * @param \Drupal\Core\Lock\LockBackendInterface $lock
    *   The lock backend, used to serialize hymnography isolation passes.
+   * @param \Drupal\Core\Language\LanguageManagerInterface|null $languageManager
+   *   The current interface language, when the service container supplies it.
    */
   public function __construct(
     protected ClientInterface $httpClient,
@@ -176,6 +184,7 @@ class CalendarApiService {
     protected StateInterface $state,
     protected CacheTagsInvalidatorInterface $cacheTagsInvalidator,
     protected LockBackendInterface $lock,
+    protected ?LanguageManagerInterface $languageManager = NULL,
   ) {
     $this->logger = $loggerFactory->get('orthodox_calendar');
   }
@@ -289,12 +298,14 @@ class CalendarApiService {
    *   The month (MM).
    * @param string $day
    *   The day (DD).
+   * @param string|null $lang
+   *   API language, or NULL to use the current interface language.
    *
    * @return array<string, mixed>|null
    *   The day data, or NULL if not found.
    */
-  public function getDayData(string $year, string $month, string $day): ?array {
-    return $this->loadDayData($year, $month, $day);
+  public function getDayData(string $year, string $month, string $day, ?string $lang = NULL): ?array {
+    return $this->loadDayData($year, $month, $day, $lang);
   }
 
   /**
@@ -306,12 +317,14 @@ class CalendarApiService {
    *   The month (MM).
    * @param string $day
    *   The day (DD).
+   * @param string|null $lang
+   *   API language, or NULL to use the current interface language.
    *
    * @return array<string, mixed>|null
    *   The day data, or NULL if not found.
    */
-  public function getFreshDayData(string $year, string $month, string $day): ?array {
-    return $this->loadDayData($year, $month, $day, self::CACHE_MODE_REFRESH);
+  public function getFreshDayData(string $year, string $month, string $day, ?string $lang = NULL): ?array {
+    return $this->loadDayData($year, $month, $day, $lang, self::CACHE_MODE_REFRESH);
   }
 
   /**
@@ -320,14 +333,22 @@ class CalendarApiService {
    * @return array<string, mixed>|null
    *   Day data, or NULL if not found.
    */
-  private function loadDayData(string $year, string $month, string $day, string $cacheMode = self::CACHE_MODE_ALLOW): ?array {
+  private function loadDayData(
+    string $year,
+    string $month,
+    string $day,
+    ?string $lang = NULL,
+    string $cacheMode = self::CACHE_MODE_ALLOW,
+  ): ?array {
     $dateParts = $this->normalizeDateParts($year, $month, $day);
     if ($dateParts === NULL) {
       return NULL;
     }
 
     [$yearInt, $monthInt, $dayInt] = $dateParts;
-    $lang = 'ru';
+    $lang = self::normalizeLanguage(
+      $lang ?? $this->languageManager?->getCurrentLanguage()->getId(),
+    );
     $dateKey = sprintf('%04d-%02d-%02d', $yearInt, $monthInt, $dayInt);
     $cid = sprintf('orthodox_calendar:day:%s:%s', $lang, $dateKey);
 
@@ -403,9 +424,33 @@ class CalendarApiService {
     $this->cache->set(
       $cid,
       $dayData,
-      CacheBackendInterface::CACHE_PERMANENT,
+      $this->getDayCacheExpiration(time()),
       [self::CACHE_TAG, $cid]
     );
+  }
+
+  /**
+   * Returns the next shared day-cache refresh boundary.
+   */
+  public function getDayCacheExpiration(int $timestamp): int {
+    return $timestamp - ($timestamp % self::DAY_CACHE_TTL) + self::DAY_CACHE_TTL;
+  }
+
+  /**
+   * Returns the remaining lifetime of the shared day-cache boundary.
+   */
+  public function getDayCacheMaxAge(int $timestamp): int {
+    return max(1, $this->getDayCacheExpiration($timestamp) - $timestamp);
+  }
+
+  /**
+   * Applies a timezone to a calendar date without shifting its civil date.
+   */
+  public function reinterpretCalendarDate(
+    \DateTimeInterface $date,
+    \DateTimeZone $timezone,
+  ): \DateTimeImmutable {
+    return new \DateTimeImmutable($date->format('Y-m-d'), $timezone);
   }
 
   /**
@@ -945,8 +990,8 @@ class CalendarApiService {
    */
   private function logApiRequestException(string $context, string $url, RequestException $exception): void {
     $response = $exception->getResponse();
-    $status = $response ? (string) $response->getStatusCode() : 'n/a';
-    $cfRay = $response && $response->hasHeader('cf-ray')
+    $status = $response instanceof ResponseInterface ? (string) $response->getStatusCode() : 'n/a';
+    $cfRay = $response instanceof ResponseInterface && $response->hasHeader('cf-ray')
       ? $response->getHeaderLine('cf-ray')
       : 'n/a';
     $path = parse_url($url, PHP_URL_PATH);

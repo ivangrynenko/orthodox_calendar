@@ -60,6 +60,16 @@ final class IconDiscoveryRegistrarTest extends UnitTestCase {
             ],
           ],
         ],
+        [
+          'saint',
+          '784',
+          [
+            [
+              'icon_delta' => 0,
+              'local_uri' => 'public://orthodox-calendar/icons/saint/784-0/removed-source.jpg',
+            ],
+          ],
+        ],
       ]);
 
     $deletedRows = [];
@@ -77,7 +87,7 @@ final class IconDiscoveryRegistrarTest extends UnitTestCase {
       });
 
     $activityRepository = $this->createMock(IconActivityRepository::class);
-    $activityRepository->expects($this->exactly(3))
+    $activityRepository->expects($this->exactly(4))
       ->method('log')
       ->with(
         'purged_removed',
@@ -103,7 +113,7 @@ final class IconDiscoveryRegistrarTest extends UnitTestCase {
       $this->createLoggerFactory(),
     );
 
-    $this->assertSame(3, $registrar->purgeRemovedFromSnapshot([
+    $this->assertSame(4, $registrar->purgeRemovedFromSnapshot([
       'saint:782' => [
         'source_type' => 'saint',
         'source_id' => '782',
@@ -116,17 +126,23 @@ final class IconDiscoveryRegistrarTest extends UnitTestCase {
         'source_id' => '783',
         'icons' => [],
       ],
+    ], [
+      'saint:782',
+      'saint:783',
+      'saint:784',
     ]));
 
     $this->assertSame([
       'public://orthodox-calendar/icons/saint/782-1/removed.jpg',
       'public://orthodox-calendar/icons/saint/783-0/removed.jpg',
       'public://orthodox-calendar/icons/saint/783-1/removed-too.jpg',
+      'public://orthodox-calendar/icons/saint/784-0/removed-source.jpg',
     ], $deletedFiles);
     $this->assertSame([
       ['saint', '782', 1],
       ['saint', '783', 0],
       ['saint', '783', 1],
+      ['saint', '784', 0],
     ], $deletedRows);
   }
 

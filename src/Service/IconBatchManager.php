@@ -33,7 +33,11 @@ final class IconBatchManager {
    * Starts a batch for today's discovery.
    */
   public function startTodayBatch(): void {
-    $today = new \DateTimeImmutable('today');
+    $timezoneName = $this->configFactory->get('system.date')->get('timezone.default');
+    $timezone = new \DateTimeZone(is_string($timezoneName) && $timezoneName !== ''
+      ? $timezoneName
+      : 'UTC');
+    $today = new \DateTimeImmutable('today', $timezone);
     $this->startBatch(
       $this->t('Queue icon discovery for today'),
       [
@@ -214,25 +218,21 @@ final class IconBatchManager {
   }
 
   /**
-   * Batch callback that drains staged rows in chunks.
+   * Batch callback that processes one staged work unit per request.
    *
    * @SuppressWarnings(PHPMD.CyclomaticComplexity)
    */
   public static function processBatch(string $batchId, array &$context): void {
     /** @var \Drupal\orthodox_calendar\Service\IconStagingRepository $stagingRepository */
-    /** @var \Drupal\orthodox_calendar\Service\IconStagingRepository $stagingRepository */
     $stagingRepository = call_user_func('Drupal::service', 'orthodox_calendar.icon_staging_repository');
     /** @var \Drupal\orthodox_calendar\Service\IconSyncManager $syncManager */
     $syncManager = call_user_func('Drupal::service', 'orthodox_calendar.icon_sync_manager');
-    $settings = call_user_func('Drupal::config', 'orthodox_calendar.settings');
-    $chunk = max(1, (int) $settings->get('icon_sync_batch_chunk'));
-
     if (!isset($context['sandbox']['total'])) {
       $context['sandbox']['total'] = $stagingRepository->countAll($batchId);
       $context['results']['title'] = sprintf('orthodox_calendar_icon_batch:%s', $batchId);
     }
 
-    $rows = $stagingRepository->loadPending($batchId, $chunk);
+    $rows = $stagingRepository->loadPending($batchId, 1);
     if ($rows === []) {
       $context['finished'] = 1;
       $stagingRepository->deleteBatch($batchId);
@@ -271,6 +271,9 @@ final class IconBatchManager {
     $processed = $stagingRepository->countProcessed($batchId);
     $total = max(1, (int) $context['sandbox']['total']);
     $context['finished'] = min(1, $processed / $total);
+    if ($processed >= $total) {
+      $stagingRepository->deleteBatch($batchId);
+    }
     $context['message'] = t('Processed @processed of @total icon sync batch items.', [
       '@processed' => $processed,
       '@total' => $total,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\orthodox_calendar\Controller;
 
+use Symfony\Component\HttpFoundation\Request;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
 use Drupal\orthodox_calendar\Service\CalendarApiService;
@@ -33,7 +34,7 @@ final class FastingCalendarController extends ControllerBase {
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static(
+    return new self(
       $container->get('orthodox_calendar.api'),
       $container->get('request_stack'),
     );
@@ -116,8 +117,7 @@ final class FastingCalendarController extends ControllerBase {
     $year = $displayYear ?? (int) $today->format('Y');
     $nextYear = $year + 1;
 
-    $easter = ($this->calendarApi->getEasterDate($year) ?? $this->calculateOrthodoxEasterGregorian($year, $timezone))
-      ->setTimezone($timezone);
+    $easter = $this->getEasterDate($year, $timezone);
 
     $lentFrom = $easter->modify('-48 days');
     $lentTo = $easter->modify('-1 day');
@@ -251,6 +251,17 @@ final class FastingCalendarController extends ControllerBase {
       'beheading' => $this->formatRussianDate(new \DateTimeImmutable(sprintf('%04d-09-11', $year), $timezone)),
       'cross_exaltation' => $this->formatRussianDate(new \DateTimeImmutable(sprintf('%04d-09-27', $year), $timezone)),
     ];
+  }
+
+  /**
+   * Resolves Pascha in the site timezone without shifting the API date.
+   */
+  private function getEasterDate(int $year, \DateTimeZone $timezone): \DateTimeImmutable {
+    $apiDate = $this->calendarApi->getEasterDate($year);
+
+    return $apiDate instanceof \DateTimeImmutable
+      ? $this->calendarApi->reinterpretCalendarDate($apiDate, $timezone)
+      : $this->calculateOrthodoxEasterGregorian($year, $timezone);
   }
 
   /**
@@ -446,7 +457,7 @@ final class FastingCalendarController extends ControllerBase {
       '12' => 'декабря',
     ];
 
-    return $date->format('j') . ' ' . ($months[$date->format('m')] ?? '');
+    return $date->format('j') . ' ' . $months[$date->format('m')];
   }
 
   /**
@@ -461,12 +472,10 @@ final class FastingCalendarController extends ControllerBase {
     $month = 3 + intdiv($l + 40, 44);
     $day = $l + 28 - (31 * intdiv($month, 4));
 
-    $julianLike = new \DateTimeImmutable(sprintf('%04d-%02d-%02d', $year, $month, $day), new \DateTimeZone('UTC'));
+    $julianLike = new \DateTimeImmutable(sprintf('%04d-%02d-%02d', $year, $month, $day), $timezone);
     $deltaDays = intdiv($year, 100) - intdiv($year, 400) - 2;
 
-    return $julianLike
-      ->modify('+' . $deltaDays . ' days')
-      ->setTimezone($timezone);
+    return $julianLike->modify('+' . $deltaDays . ' days');
   }
 
   /**
@@ -474,7 +483,7 @@ final class FastingCalendarController extends ControllerBase {
    */
   private function resolveCalendarYearFromQuery(): ?int {
     $request = $this->requestStack->getCurrentRequest();
-    if ($request === NULL) {
+    if (!$request instanceof Request) {
       return NULL;
     }
 

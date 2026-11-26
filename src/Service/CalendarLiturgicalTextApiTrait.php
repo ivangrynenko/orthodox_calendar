@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\orthodox_calendar\Service;
 
 use Drupal\Core\Cache\CacheBackendInterface;
-use GuzzleHttp\Exception\RequestException;
 
 /**
  * Adds cached akathist and canon endpoint access to the calendar API service.
@@ -128,19 +127,22 @@ trait CalendarLiturgicalTextApiTrait {
     }
 
     $fetchedMap = [];
-    $allBatchesSucceeded = TRUE;
+    $batchFailures = [];
 
     $batchSize = max(1, $this->getLiturgicalTextBatchSize());
     foreach (array_chunk(array_values($normalizedIds), $batchSize) as $idBatch) {
-      $batchResult = $this->fetchLiturgicalTextMap($resource, $idBatch, $normalizedLang);
-      if ($batchResult === NULL) {
-        $allBatchesSucceeded = FALSE;
-        continue;
-      }
-      $fetchedMap += $batchResult;
+      $fetchedMap += $this->fetchMapWithFailureIsolation(
+        fn (array $batchIds): array => $this->fetchLiturgicalTextMap($resource, $batchIds, $normalizedLang),
+        $idBatch,
+        $batchFailures,
+      );
     }
 
-    if ($fetchedMap !== [] && $allBatchesSucceeded) {
+    $this->logIsolatedFailures('Orthodox Calendar ' . $resource . ' API', $batchFailures);
+
+    // Only cache when every requested ID resolved, so partial results are never
+    // stored under the full-set cache key.
+    if ($fetchedMap !== [] && $batchFailures === []) {
       $this->cache->set(
         $cid,
         $fetchedMap,
@@ -187,7 +189,7 @@ trait CalendarLiturgicalTextApiTrait {
   }
 
   /**
-   * Fetches akathist/canon data from the API.
+   * Fetches akathist/canon data for a single upstream request.
    *
    * @param string $resource
    *   API resource name.
@@ -196,31 +198,14 @@ trait CalendarLiturgicalTextApiTrait {
    * @param string $lang
    *   Normalized language code.
    *
-   * @return array<string, array<string, mixed>>|null
-   *   Payloads keyed by saint ID, or NULL on failure.
+   * @return array<string, mixed>
+   *   Request outcome; the "map" key is NULL when the request failed.
    */
-  private function fetchLiturgicalTextMap(string $resource, array $normalizedIds, string $lang): ?array {
-    $url = $this->buildLiturgicalTextUrl($resource, $normalizedIds, $lang);
-
-    try {
-      $response = $this->httpClient->request('GET', $url, [
-        'verify' => TRUE,
-        'timeout' => 10,
-        'headers' => $this->buildApiRequestHeaders($this->getApiBaseUrl()),
-      ]);
-
-      $payload = json_decode($response->getBody()->getContents(), TRUE);
-      $items = is_array($payload) && is_array($payload['data'] ?? NULL) ? $payload['data'] : [];
-      return $this->mapHymnographyItems($items);
-    }
-    catch (RequestException $e) {
-      $this->logApiRequestException('Orthodox Calendar ' . $resource . ' API', $url, $e);
-      return NULL;
-    }
-    catch (\Exception $e) {
-      $this->logApiGeneralException('Orthodox Calendar ' . $resource . ' API', $url, $e);
-      return NULL;
-    }
+  private function fetchLiturgicalTextMap(string $resource, array $normalizedIds, string $lang): array {
+    return $this->requestSaintMap(
+      $this->buildLiturgicalTextUrl($resource, $normalizedIds, $lang),
+      'Orthodox Calendar ' . $resource . ' API',
+    );
   }
 
   /**

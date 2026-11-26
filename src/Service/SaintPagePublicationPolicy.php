@@ -19,16 +19,16 @@ class SaintPagePublicationPolicy {
    *   The config factory.
    */
   public function __construct(
-    ConfigFactoryInterface $configFactory,
-  ) {
-    unset($configFactory);
-  }
+    private readonly ConfigFactoryInterface $configFactory,
+  ) {}
 
   /**
    * Returns whether saint pages are public and indexable.
    */
   public function isPublicIndexable(): bool {
-    return TRUE;
+    return (bool) $this->configFactory
+      ->get('orthodox_calendar.settings')
+      ->get('saint_pages_public_indexable');
   }
 
   /**
@@ -36,7 +36,7 @@ class SaintPagePublicationPolicy {
    */
   public function requestCanViewSaintPage(?Request $request = NULL): bool {
     unset($request);
-    return TRUE;
+    return $this->isPublicIndexable();
   }
 
   /**

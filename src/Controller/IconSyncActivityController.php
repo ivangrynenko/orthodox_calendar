@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\orthodox_calendar\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\orthodox_calendar\Service\IconActivityRepository;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -19,13 +20,17 @@ final class IconSyncActivityController extends ControllerBase {
    */
   public function __construct(
     private readonly IconActivityRepository $activityRepository,
+    private readonly DateFormatterInterface $dateFormatter,
   ) {}
 
   /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static($container->get('orthodox_calendar.icon_activity_repository'));
+    return new self(
+      $container->get('orthodox_calendar.icon_activity_repository'),
+      $container->get('date.formatter'),
+    );
   }
 
   /**
@@ -42,7 +47,7 @@ final class IconSyncActivityController extends ControllerBase {
     $rows = [];
     foreach ($this->activityRepository->getRecentActivity($filters) as $row) {
       $rows[] = [
-        date('Y-m-d H:i:s', (int) $row['created_at']),
+        $this->dateFormatter->format((int) $row['created_at'], 'custom', 'Y-m-d H:i:s'),
         (string) ($row['event_type'] ?? ''),
         (string) ($row['status'] ?? ''),
         trim(sprintf('%s:%s', (string) ($row['source_type'] ?? '-'), (string) ($row['source_id'] ?? '-')), ':'),
@@ -65,6 +70,9 @@ final class IconSyncActivityController extends ControllerBase {
         ],
         '#rows' => $rows,
         '#empty' => $this->t('No icon sync activity recorded yet. Recheck a day or month first, then process the queue.'),
+      ],
+      '#cache' => [
+        'max-age' => 0,
       ],
     ];
   }

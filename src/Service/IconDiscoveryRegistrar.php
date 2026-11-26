@@ -5,33 +5,37 @@ declare(strict_types=1);
 namespace Drupal\orthodox_calendar\Service;
 
 use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Psr\Log\LoggerInterface;
 
 /**
  * Registers discovered icon source rows and queues work when needed.
+ *
+ * @SuppressWarnings(PHPMD.ExcessiveClassComplexity)
  */
-final class IconDiscoveryRegistrar {
+final readonly class IconDiscoveryRegistrar {
 
   private const REGISTRY_LABEL_MAX_LENGTH = 1024;
 
   /**
    * Logger channel for icon sync operations.
    */
-  private readonly LoggerInterface $logger;
+  private LoggerInterface $logger;
 
   /**
    * Constructs the discovery registrar.
    */
   public function __construct(
-    private readonly IconRegistryRepository $registryRepository,
-    private readonly IconActivityRepository $activityRepository,
-    private readonly IconPathResolver $pathResolver,
-    private readonly IconQueueProcessor $queueProcessor,
-    private readonly CacheTagsInvalidatorInterface $cacheTagsInvalidator,
-    private readonly ?Connection $database,
+    private IconRegistryRepository $registryRepository,
+    private IconActivityRepository $activityRepository,
+    private IconPathResolver $pathResolver,
+    private IconQueueProcessor $queueProcessor,
+    private CacheTagsInvalidatorInterface $cacheTagsInvalidator,
+    private ?Connection $database,
     LoggerChannelFactoryInterface $loggerFactory,
+    private ?ConfigFactoryInterface $configFactory = NULL,
   ) {
     $this->logger = $loggerFactory->get('orthodox_calendar');
   }
@@ -128,46 +132,123 @@ final class IconDiscoveryRegistrar {
    *
    * @param array<string, array{source_type: string, source_id: string, icons: array<int, string>}> $snapshot
    *   Current source snapshots keyed by source type and ID.
+   * @param array<int, string> $previousSourceKeys
+   *   Source keys previously recorded for the selected discovery scope.
    *
    * @return int
    *   Number of registry rows removed.
    */
-  public function purgeRemovedFromSnapshot(array $snapshot): int {
+  public function purgeRemovedFromSnapshot(array $snapshot, array $previousSourceKeys = []): int {
     $deleted = 0;
 
-    foreach ($snapshot as $source) {
-      $sourceType = trim((string) ($source['source_type'] ?? ''));
-      $sourceId = trim((string) ($source['source_id'] ?? ''));
-      if ($sourceType === '' || $sourceId === '') {
-        continue;
-      }
-
-      $currentDeltas = array_fill_keys(
-        array_map('intval', array_keys((array) ($source['icons'] ?? []))),
-        TRUE,
-      );
-
-      foreach ($this->registryRepository->findBySource($sourceType, $sourceId) as $row) {
-        $iconDelta = (int) ($row['icon_delta'] ?? 0);
-        if (isset($currentDeltas[$iconDelta])) {
-          continue;
-        }
-
-        $localUri = (string) $row['local_uri'];
-        if (!$this->registryRepository->delete($sourceType, $sourceId, $iconDelta)) {
-          continue;
-        }
-
-        $this->pathResolver->deleteFile($localUri);
-        $deleted++;
-        $this->activityRepository->log('purged_removed', 'Deleted icon no longer present in fresh API data.', NULL, $sourceType, $sourceId, [
-          'icon_delta' => $iconDelta,
-        ]);
-      }
+    foreach ($this->buildPurgeSources($snapshot, $previousSourceKeys) as $source) {
+      $deleted += $this->purgeRemovedSourceVariants($source);
     }
 
     if ($deleted > 0) {
       $this->cacheTagsInvalidator->invalidateTags([IconRegistryRepository::ICON_CACHE_TAG]);
+    }
+
+    return $deleted;
+  }
+
+  /**
+   * Builds current sources plus sources removed entirely from the scope.
+   *
+   * @param array<string, array{source_type: string, source_id: string, icons: array<int, string>}> $snapshot
+   *   Current source snapshots.
+   * @param array<int, string> $previousSourceKeys
+   *   Previously discovered source keys.
+   *
+   * @return array<string, array{source_type: string, source_id: string, icons: array<int, string>}>
+   *   Sources that need registry comparison.
+   */
+  private function buildPurgeSources(array $snapshot, array $previousSourceKeys): array {
+    $sources = [];
+    foreach ($snapshot as $source) {
+      $sourceType = trim($source['source_type']);
+      $sourceId = trim($source['source_id']);
+      if ($sourceType !== '' && $sourceId !== '') {
+        $sources[$sourceType . ':' . $sourceId] = [
+          'source_type' => $sourceType,
+          'source_id' => $sourceId,
+          'icons' => $source['icons'],
+        ];
+      }
+    }
+
+    foreach (array_unique($previousSourceKeys) as $sourceKey) {
+      $removedSource = $this->buildRemovedSource($sourceKey, $sources);
+      if ($removedSource !== NULL) {
+        $sources[$sourceKey] = $removedSource;
+      }
+    }
+
+    return $sources;
+  }
+
+  /**
+   * Builds an empty snapshot for one fully removed source.
+   *
+   * @param mixed $sourceKey
+   *   Previously stored source key.
+   * @param array<string, array{source_type: string, source_id: string, icons: array<int, string>}> $currentSources
+   *   Current normalized sources.
+   *
+   * @return array{source_type: string, source_id: string, icons: array<int, string>}|null
+   *   Empty removed-source snapshot, or NULL for current or malformed keys.
+   */
+  private function buildRemovedSource(mixed $sourceKey, array $currentSources): ?array {
+    if (!is_string($sourceKey) || isset($currentSources[$sourceKey])) {
+      return NULL;
+    }
+
+    $parts = explode(':', $sourceKey, 2);
+    if (count($parts) !== 2 || trim($parts[0]) === '' || trim($parts[1]) === '') {
+      return NULL;
+    }
+
+    return [
+      'source_type' => trim($parts[0]),
+      'source_id' => trim($parts[1]),
+      'icons' => [],
+    ];
+  }
+
+  /**
+   * Deletes registry variants absent from one normalized source snapshot.
+   *
+   * @param array{source_type: string, source_id: string, icons: array<int, string>} $source
+   *   Current or fully removed source snapshot.
+   *
+   * @return int
+   *   Number of registry rows removed.
+   */
+  private function purgeRemovedSourceVariants(array $source): int {
+    $sourceType = $source['source_type'];
+    $sourceId = $source['source_id'];
+    $currentDeltas = array_fill_keys(
+      array_map('intval', array_keys($source['icons'])),
+      TRUE,
+    );
+    $deleted = 0;
+
+    foreach ($this->registryRepository->findBySource($sourceType, $sourceId) as $row) {
+      $iconDelta = (int) ($row['icon_delta'] ?? 0);
+      if (isset($currentDeltas[$iconDelta])) {
+        continue;
+      }
+
+      $localUri = (string) $row['local_uri'];
+      if (!$this->registryRepository->delete($sourceType, $sourceId, $iconDelta)) {
+        continue;
+      }
+
+      $this->pathResolver->deleteFile($localUri);
+      $deleted++;
+      $this->activityRepository->log('purged_removed', 'Deleted icon no longer present in fresh API data.', NULL, $sourceType, $sourceId, [
+        'icon_delta' => $iconDelta,
+      ]);
     }
 
     return $deleted;
@@ -232,10 +313,78 @@ final class IconDiscoveryRegistrar {
 
   /**
    * Returns TRUE when a discovered remote URL is valid and HTTPS.
+   *
+   * @SuppressWarnings(PHPMD.CyclomaticComplexity)
    */
   private function remoteUrlIsValid(string $remoteUrl): bool {
-    return filter_var($remoteUrl, FILTER_VALIDATE_URL) !== FALSE
-      && mb_strtolower((string) parse_url($remoteUrl, PHP_URL_SCHEME)) === 'https';
+    if (filter_var($remoteUrl, FILTER_VALIDATE_URL) === FALSE) {
+      return FALSE;
+    }
+
+    $parts = parse_url($remoteUrl);
+    if (!is_array($parts)) {
+      return FALSE;
+    }
+
+    $configuredApiUrl = (string) ($this->configFactory
+      ?->get('orthodox_calendar.settings')
+        ->get('api_url') ?: 'https://api.ispovednik.org');
+    $allowedParts = parse_url($configuredApiUrl);
+    if (!is_array($allowedParts)) {
+      return FALSE;
+    }
+
+    $allowedScheme = mb_strtolower((string) ($allowedParts['scheme'] ?? ''));
+    $allowedHost = mb_strtolower((string) ($allowedParts['host'] ?? ''));
+    $allowedPort = (int) ($allowedParts['port'] ?? 443);
+    $allowedBasePath = rtrim((string) ($allowedParts['path'] ?? ''), '/');
+    $allowedIconPath = $allowedBasePath . '/images/icons/';
+    $remoteHost = mb_strtolower((string) ($parts['host'] ?? ''));
+    $remotePort = (int) ($parts['port'] ?? 443);
+    $remotePath = (string) ($parts['path'] ?? '');
+
+    return $allowedScheme === 'https'
+      && mb_strtolower((string) ($parts['scheme'] ?? '')) === $allowedScheme
+      && $allowedHost !== ''
+      && hash_equals($allowedHost, $remoteHost)
+      && $allowedPort === $remotePort
+      && $this->hostResolvesPublicly($remoteHost)
+      && !isset($parts['user'], $parts['pass'])
+      && str_starts_with($remotePath, $allowedIconPath);
+  }
+
+  /**
+   * Returns TRUE when every resolved destination is a public address.
+   */
+  private function hostResolvesPublicly(string $host): bool {
+    if (filter_var($host, FILTER_VALIDATE_IP) !== FALSE) {
+      return filter_var(
+        $host,
+        FILTER_VALIDATE_IP,
+        FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
+      ) !== FALSE;
+    }
+
+    $records = dns_get_record($host, DNS_A | DNS_AAAA);
+    if ($records === FALSE || $records === []) {
+      return FALSE;
+    }
+
+    foreach ($records as $record) {
+      $address = (string) ($record['ip'] ?? $record['ipv6'] ?? '');
+      if (
+        $address === ''
+        || filter_var(
+          $address,
+          FILTER_VALIDATE_IP,
+          FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
+        ) === FALSE
+      ) {
+        return FALSE;
+      }
+    }
+
+    return TRUE;
   }
 
   /**

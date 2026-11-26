@@ -59,7 +59,10 @@ class IconRenderResolver {
    * Returns the local relative URL for a ready icon, or NULL when unavailable.
    */
   public function resolveRelativeUrl(string $sourceType, string $sourceId): ?string {
-    return $this->resolveRelativeUrls($sourceType, $sourceId)[0] ?? NULL;
+    $relativeUrls = $this->resolveRelativeUrls($sourceType, $sourceId);
+    $relativeUrl = reset($relativeUrls);
+
+    return is_string($relativeUrl) ? $relativeUrl : NULL;
   }
 
   /**
@@ -81,7 +84,8 @@ class IconRenderResolver {
 
       $relativeUrl = trim((string) ($row['relative_local_url'] ?? ''));
       if ($relativeUrl !== '') {
-        $relativeUrls[] = $relativeUrl;
+        $iconDelta = (int) ($row['icon_delta'] ?? count($relativeUrls));
+        $relativeUrls[$iconDelta] = $relativeUrl;
       }
     }
 
@@ -111,8 +115,10 @@ class IconRenderResolver {
       if ($originalUrl === '') {
         $originalUrl = $this->pathResolver->buildRelativeUrl($localUri);
       }
+      $originalUrl = $this->toRootRelativeUrl($originalUrl);
 
-      $styledUrls[] = [
+      $iconDelta = (int) ($row['icon_delta'] ?? count($styledUrls));
+      $styledUrls[$iconDelta] = [
         'original_url' => $originalUrl,
         'icon_url' => $this->buildStyledUrl($localUri, $originalUrl, self::CARD_IMAGE_STYLE),
         'viewer_url' => $this->buildStyledUrl($localUri, $originalUrl, self::VIEWER_IMAGE_STYLE),
@@ -132,7 +138,31 @@ class IconRenderResolver {
 
     $style = $this->loadImageStyle($styleName);
 
-    return $style ? $style->buildUrl($localUri) : $fallbackUrl;
+    return $style instanceof ImageStyleInterface
+      ? $this->toRootRelativeUrl($style->buildUrl($localUri))
+      : $fallbackUrl;
+  }
+
+  /**
+   * Removes a generated origin while preserving path, query, and fragment.
+   */
+  private function toRootRelativeUrl(string $url): string {
+    $parts = parse_url($url);
+    if (!is_array($parts) || !isset($parts['path'])) {
+      return $url;
+    }
+
+    $path = str_starts_with($parts['path'], '/')
+      ? $parts['path']
+      : '/' . $parts['path'];
+    if (isset($parts['query'])) {
+      $path .= '?' . $parts['query'];
+    }
+    if (isset($parts['fragment'])) {
+      $path .= '#' . $parts['fragment'];
+    }
+
+    return $path;
   }
 
   /**
@@ -177,7 +207,7 @@ class IconRenderResolver {
       return NULL;
     }
 
-    if ($this->imageStyleStorage === NULL) {
+    if (!$this->imageStyleStorage instanceof EntityStorageInterface) {
       try {
         $this->imageStyleStorage = $this->entityTypeManager->getStorage('image_style');
       }

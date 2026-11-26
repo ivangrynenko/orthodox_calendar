@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\orthodox_calendar\Unit\Service;
 
+use PHPUnit\Framework\MockObject\MockObject;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\image\ImageStyleInterface;
@@ -48,17 +49,17 @@ final class IconRenderResolverTest extends UnitTestCase {
     $cardStyle->expects($this->once())
       ->method('buildUrl')
       ->with('public://orthodox-calendar/icons/saint/782-0/icon.jpg')
-      ->willReturn('/styles/orthodox_calendar_icon_card_2x/public/orthodox-calendar/icons/saint/782-0/icon.jpg');
+      ->willReturn('http://example.test:8088/styles/orthodox_calendar_icon_card_2x/public/orthodox-calendar/icons/saint/782-0/icon.jpg?itok=card');
 
     $viewerStyle = $this->createMock(ImageStyleInterface::class);
     $viewerStyle->expects($this->once())
       ->method('buildUrl')
       ->with('public://orthodox-calendar/icons/saint/782-0/icon.jpg')
-      ->willReturn('/styles/orthodox_calendar_icon_viewer_3k/public/orthodox-calendar/icons/saint/782-0/icon.jpg');
+      ->willReturn('http://example.test:8088/styles/orthodox_calendar_icon_viewer_3k/public/orthodox-calendar/icons/saint/782-0/icon.jpg?itok=viewer');
 
     $styleStorage = $this->createMock(EntityStorageInterface::class);
     $styleStorage->method('load')
-      ->willReturnCallback(static function (string $styleId) use ($cardStyle, $viewerStyle) {
+      ->willReturnCallback(static function (string $styleId) use ($cardStyle, $viewerStyle): ?MockObject {
         return match ($styleId) {
           'orthodox_calendar_icon_card_2x' => $cardStyle,
           'orthodox_calendar_icon_viewer_3k' => $viewerStyle,
@@ -77,10 +78,61 @@ final class IconRenderResolverTest extends UnitTestCase {
     $this->assertSame([
       [
         'original_url' => '/sites/default/files/orthodox-calendar/icons/saint/782-0/icon.jpg',
-        'icon_url' => '/styles/orthodox_calendar_icon_card_2x/public/orthodox-calendar/icons/saint/782-0/icon.jpg',
-        'viewer_url' => '/styles/orthodox_calendar_icon_viewer_3k/public/orthodox-calendar/icons/saint/782-0/icon.jpg',
+        'icon_url' => '/styles/orthodox_calendar_icon_card_2x/public/orthodox-calendar/icons/saint/782-0/icon.jpg?itok=card',
+        'viewer_url' => '/styles/orthodox_calendar_icon_viewer_3k/public/orthodox-calendar/icons/saint/782-0/icon.jpg?itok=viewer',
       ],
     ], $resolver->resolveStyledImageUrls('saint', '782'));
+  }
+
+  /**
+   * Keeps registry icon_delta values as keys of ready variant results.
+   */
+  public function testReadyVariantResultsPreserveIconDeltaKeys(): void {
+    $registryRows = [
+      [
+        'status' => IconSyncStatus::READY,
+        'icon_delta' => 2,
+        'local_uri' => 'public://orthodox-calendar/icons/saint/782-2/icon.jpg',
+        'relative_local_url' => '/files/saint/782-2/icon.jpg',
+      ],
+      [
+        'status' => IconSyncStatus::READY,
+        'icon_delta' => 4,
+        'local_uri' => 'public://orthodox-calendar/icons/saint/782-4/icon.jpg',
+        'relative_local_url' => '/files/saint/782-4/icon.jpg',
+      ],
+    ];
+    $registryRepository = $this->createMock(IconRegistryRepository::class);
+    $registryRepository->method('findBySource')
+      ->with('saint', '782')
+      ->willReturn($registryRows);
+
+    $pathResolver = $this->createMock(IconPathResolver::class);
+    $pathResolver->method('fileExists')
+      ->willReturn(TRUE);
+
+    $styleStorage = $this->createMock(EntityStorageInterface::class);
+    $styleStorage->method('load')->willReturn(NULL);
+
+    $entityTypeManager = $this->createMock(EntityTypeManagerInterface::class);
+    $entityTypeManager->method('getStorage')
+      ->with('image_style')
+      ->willReturn($styleStorage);
+
+    $resolver = new IconRenderResolver($registryRepository, $pathResolver, $entityTypeManager);
+
+    $this->assertSame([
+      2 => '/files/saint/782-2/icon.jpg',
+      4 => '/files/saint/782-4/icon.jpg',
+    ], $resolver->resolveRelativeUrls('saint', '782'));
+    $this->assertSame(
+      '/files/saint/782-2/icon.jpg',
+      $resolver->resolveRelativeUrl('saint', '782'),
+    );
+    $this->assertSame(
+      [2, 4],
+      array_keys($resolver->resolveStyledImageUrls('saint', '782')),
+    );
   }
 
   /**

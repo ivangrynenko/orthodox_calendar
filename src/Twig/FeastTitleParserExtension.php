@@ -20,7 +20,7 @@ final class FeastTitleParserExtension extends AbstractExtension {
    */
   public function getFunctions(): array {
     return [
-      new TwigFunction('orthodox_calendar_parse_feast_title', [$this, 'parseFeastTitle']),
+      new TwigFunction('orthodox_calendar_parse_feast_title', $this->parseFeastTitle(...)),
     ];
   }
 
@@ -65,8 +65,8 @@ final class FeastTitleParserExtension extends AbstractExtension {
       ];
     }
 
-    $main = trim((string) $matches['main']);
-    $note = trim((string) $matches['note']);
+    $main = trim($matches['main']);
+    $note = trim($matches['note']);
     if ($main === '' || $note === '' || !$this->isExplanatoryNote($note)) {
       return [
         'main' => $label,
@@ -94,15 +94,15 @@ final class FeastTitleParserExtension extends AbstractExtension {
       return NULL;
     }
 
-    $main = trim((string) $matches['main']);
-    $url = trim((string) $matches['url']);
+    $main = trim($matches['main']);
+    $url = trim($matches['url']);
     if ($main === '' || $url === '') {
       return NULL;
     }
 
     return [
       'main' => $main,
-      'note' => trim((string) $matches['note']),
+      'note' => trim($matches['note']),
       'url' => $url,
     ];
   }
@@ -120,7 +120,7 @@ final class FeastTitleParserExtension extends AbstractExtension {
       return FALSE;
     }
 
-    $firstAlphaNumeric = (string) $match[0];
+    $firstAlphaNumeric = $match[0];
 
     // Explanatory notes typically start with lowercase words or a number.
     return (bool) preg_match('/^\p{Ll}$/u', $firstAlphaNumeric) || is_numeric($firstAlphaNumeric);

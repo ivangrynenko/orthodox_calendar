@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\orthodox_calendar\Form;
 
 use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\orthodox_calendar\Service\IconBatchManager;
@@ -22,15 +23,17 @@ final class IconSyncActionsForm extends FormBase {
   public function __construct(
     private readonly IconBatchManager $batchManager,
     private readonly TimeInterface $time,
+    private readonly ConfigFactoryInterface $calendarConfigFactory,
   ) {}
 
   /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static(
+    return new self(
       $container->get('orthodox_calendar.icon_batch_manager'),
       $container->get('datetime.time'),
+      $container->get('config.factory'),
     );
   }
 
@@ -48,9 +51,25 @@ final class IconSyncActionsForm extends FormBase {
    * @phpstan-return array<string, mixed>
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
-    $currentDate = (new \DateTimeImmutable())->setTimestamp($this->time->getCurrentTime());
+    $currentDate = (new \DateTimeImmutable('@' . $this->time->getCurrentTime()))
+      ->setTimezone($this->getSiteTimezone());
 
     return $this->addActionButtons($this->addActionSections($this->addHelp($form), $currentDate));
+  }
+
+  /**
+   * Returns the configured site timezone with UTC fallback.
+   */
+  private function getSiteTimezone(): \DateTimeZone {
+    $timezoneName = $this->calendarConfigFactory->get('system.date')->get('timezone.default');
+    try {
+      return new \DateTimeZone(is_string($timezoneName) && $timezoneName !== ''
+        ? $timezoneName
+        : 'UTC');
+    }
+    catch (\Exception) {
+      return new \DateTimeZone('UTC');
+    }
   }
 
   /**
