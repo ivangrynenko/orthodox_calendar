@@ -43,7 +43,7 @@ jobs:
         run: vendor/bin/phpcs
 
   phpunit:
-    name: PHPUnit (unit)
+    name: PHPUnit (unit and kernel)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -80,9 +80,6 @@ jobs:
           mkdir -p drupal/web/modules/custom/orthodox_calendar
           rsync -a --exclude .git --exclude vendor --exclude drupal module/ drupal/web/modules/custom/orthodox_calendar/
 
-      # Kernel tests are not run in CI yet: they need a database
-      # (SIMPLETEST_DB) and a service container, which this job does not
-      # provision. Run them locally in a full site environment.
       - name: Run unit tests
         working-directory: drupal
         run: |
@@ -92,6 +89,23 @@ jobs:
             vendor/bin/phpunit -c web/core "${dir}" || status=1
             echo "::endgroup::"
           done < <(find web/modules/custom/orthodox_calendar -path '*/tests/src/Unit' -type d | sort)
+          exit "${status}"
+
+      # Kernel tests install a throwaway site in SQLite.
+      - name: Run kernel tests
+        if: success() || failure()
+        working-directory: drupal
+        env:
+          SIMPLETEST_DB: sqlite://localhost//tmp/test.sqlite
+          SIMPLETEST_BASE_URL: http://localhost
+        run: |
+          mkdir -p web/sites/simpletest
+          status=0
+          while IFS= read -r dir; do
+            echo "::group::${dir}"
+            vendor/bin/phpunit -c web/core "${dir}" || status=1
+            echo "::endgroup::"
+          done < <(find web/modules/custom/orthodox_calendar -path '*/tests/src/Kernel' -type d | sort)
           exit "${status}"
 
   js:
