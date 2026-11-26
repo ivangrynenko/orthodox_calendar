@@ -90,7 +90,14 @@ final class CalendarBlockTest extends UnitTestCase {
       $languageManager,
       $time,
     );
-    $settings = $block->build()['#attached']['drupalSettings']['orthodoxCalendar'];
+    $build = $block->build();
+    $settings = $build['#attached']['drupalSettings']['orthodoxCalendar'];
+
+    // The page carrying today's date must expire at the next site midnight,
+    // 14 hours after 10:00 Melbourne time. The calendar data tag lets
+    // CalendarExpiresHeaderSubscriber turn this into an Expires header.
+    $this->assertSame(14 * 3600, $build['#cache']['max-age']);
+    $this->assertContains('orthodox_calendar:data', $build['#cache']['tags']);
 
     $this->assertSame(
       '/ru/api/orthodox-calendar/proxy/month',

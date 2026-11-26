@@ -28,6 +28,12 @@ services:
     tags:
       - { name: event_subscriber }
 
+  orthodox_calendar.expires_header_subscriber:
+    class: Drupal\orthodox_calendar\EventSubscriber\CalendarExpiresHeaderSubscriber
+    arguments: ['@datetime.time']
+    tags:
+      - { name: event_subscriber }
+
   orthodox_calendar.breadcrumb_builder:
     class: Drupal\orthodox_calendar\Breadcrumb\OrthodoxCalendarBreadcrumbBuilder
     arguments:
