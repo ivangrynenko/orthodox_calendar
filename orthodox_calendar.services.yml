@@ -132,6 +132,13 @@ services:
       - '@file_system'
       - '@file_url_generator'
 
+  orthodox_calendar.icon_relocator:
+    class: Drupal\orthodox_calendar\Service\IconRelocator
+    arguments:
+      - '@orthodox_calendar.icon_registry_repository'
+      - '@orthodox_calendar.icon_path_resolver'
+      - '@cache_tags.invalidator'
+
   orthodox_calendar.icon_render_resolver:
     class: Drupal\orthodox_calendar\Service\IconRenderResolver
     arguments:

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\orthodox_calendar\Service;
 
+use Drupal\Core\File\Exception\FileException;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\File\FileExists;
 use Drupal\Core\File\FileUrlGeneratorInterface;
@@ -88,6 +89,33 @@ class IconPathResolver {
       FileSystemInterface::CREATE_DIRECTORY | FileSystemInterface::MODIFY_PERMISSIONS,
     );
     $this->fileSystem->saveData($contents, $localUri, FileExists::Replace);
+  }
+
+  /**
+   * Moves one icon file and removes its old directory when left empty.
+   *
+   * @return bool
+   *   TRUE when the file now exists at the destination.
+   */
+  public function moveFile(string $sourceUri, string $destinationUri): bool {
+    $directory = dirname($destinationUri);
+    $this->fileSystem->prepareDirectory(
+      $directory,
+      FileSystemInterface::CREATE_DIRECTORY | FileSystemInterface::MODIFY_PERMISSIONS,
+    );
+    try {
+      $this->fileSystem->move($sourceUri, $destinationUri, FileExists::Replace);
+    }
+    catch (FileException) {
+      return FALSE;
+    }
+
+    $sourceDirectory = $this->fileSystem->realpath(dirname($sourceUri));
+    if ($sourceDirectory !== FALSE && is_dir($sourceDirectory) && count(scandir($sourceDirectory) ?: []) === 2) {
+      $this->fileSystem->rmdir(dirname($sourceUri));
+    }
+
+    return TRUE;
   }
 
   /**
