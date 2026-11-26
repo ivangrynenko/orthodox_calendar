@@ -1,8 +1,8 @@
 name: "Orthodox Calendar Simple Sitemap"
 type: module
 description: "Adds dynamic Simple Sitemap integration for Orthodox Calendar routes."
-core_version_requirement: ^9 || ^10 || ^11
+core_version_requirement: ^11.4
 package: "Custom"
 dependencies:
-  - drupal:orthodox_calendar
+  - orthodox_calendar:orthodox_calendar
   - drupal:simple_sitemap

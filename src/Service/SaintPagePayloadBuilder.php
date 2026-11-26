@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Drupal\orthodox_calendar\Service;
 
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\GeneratedUrl;
+use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Routing\UrlGeneratorInterface;
 use Drupal\orthodox_calendar\AccessibleIconNameBuilderTrait;
 
@@ -45,8 +47,12 @@ class SaintPagePayloadBuilder {
    *   Builds saint akathist/canon links when available.
    * @param \Drupal\orthodox_calendar\Service\LiturgicalTextRowNormalizer|null $liturgicalTextRowNormalizer
    *   Normalizes liturgical text rows.
-   * @param \Drupal\orthodox_calendar\Service\LinkedReadingContextBuilder|null $linkedReadingContextBuilder
-   *   Adds linked readings while isolating recoverable lookup failures.
+   * @param \Drupal\Core\Language\LanguageManagerInterface|null $languageManager
+   *   Resolves the current interface language.
+   * @param \Drupal\Core\Extension\ModuleHandlerInterface|null $moduleHandler
+   *   Invokes hook_orthodox_calendar_saint_page_context_alter().
+   *
+   * @SuppressWarnings(PHPMD.ExcessiveParameterList)
    */
   public function __construct(
     private readonly CalendarApiService $calendarApi,
@@ -58,7 +64,8 @@ class SaintPagePayloadBuilder {
     private readonly ConfigFactoryInterface $configFactory,
     private readonly ?SaintLiturgicalTextPagePayloadBuilder $liturgicalTextPagePayloadBuilder = NULL,
     private readonly ?LiturgicalTextRowNormalizer $liturgicalTextRowNormalizer = NULL,
-    private readonly ?LinkedReadingContextBuilder $linkedReadingContextBuilder = NULL,
+    private readonly ?LanguageManagerInterface $languageManager = NULL,
+    private readonly ?ModuleHandlerInterface $moduleHandler = NULL,
   ) {
     $this->saintPreviewContentBuilder = $saintPreviewContentBuilder instanceof SaintPreviewContentBuilder
       ? $saintPreviewContentBuilder
@@ -82,10 +89,7 @@ class SaintPagePayloadBuilder {
     string $day,
     string $saintId,
   ): ?array {
-    $context = $this->buildPageContextWithoutLinkedReadings($year, $month, $day);
-    if ($context !== NULL) {
-      $context = $this->linkedReadingContextBuilder?->addToSaintPageContext($context) ?? $context;
-    }
+    $context = $this->buildFullPageContext($year, $month, $day);
     if ($context === NULL) {
       return NULL;
     }
@@ -100,6 +104,7 @@ class SaintPagePayloadBuilder {
       'cache' => $context['cache'],
       'metadata_saint' => $context['saint_items_by_id'][$saintId] ?? $variables['saint'],
       'metadata_hymnography' => $context['hymnography_by_id'][$saintId] ?? [],
+      'in_day_collection' => in_array(trim($saintId), $context['ordered_saint_ids'], TRUE),
       'render' => $this->buildRenderArray($variables, TRUE, TRUE),
     ];
   }
@@ -119,7 +124,7 @@ class SaintPagePayloadBuilder {
     string $day,
     string $saintId,
   ): ?array {
-    $context = $this->buildPageContextWithoutLinkedReadings($year, $month, $day);
+    $context = $this->buildBasePageContext($year, $month, $day);
     if ($context === NULL) {
       return NULL;
     }
@@ -139,10 +144,7 @@ class SaintPagePayloadBuilder {
     string $day,
     ?string $currentSaintId = NULL,
   ): ?array {
-    $context = $this->buildPageContextWithoutLinkedReadings($year, $month, $day);
-    if ($context !== NULL) {
-      $context = $this->linkedReadingContextBuilder?->addToSaintPageContext($context) ?? $context;
-    }
+    $context = $this->buildFullPageContext($year, $month, $day);
 
     return $this->buildSaintPageCollectionFromContext(
       $context,
@@ -170,7 +172,7 @@ class SaintPagePayloadBuilder {
     ?string $currentSaintId = NULL,
   ): ?array {
     return $this->buildSaintPageCollectionFromContext(
-      $this->buildPageContextWithoutLinkedReadings($year, $month, $day),
+      $this->buildBasePageContext($year, $month, $day),
       $year,
       $month,
       $day,
@@ -203,6 +205,15 @@ class SaintPagePayloadBuilder {
     ?string $currentSaintId,
   ): ?array {
     if ($context === NULL) {
+      return NULL;
+    }
+
+    // Only saint IDs belonging to this day may vary the response. Unknown
+    // values would otherwise each return the full collection under their own
+    // URL, letting arbitrary input fill the page cache with copies of a
+    // multi-megabyte payload.
+    $requestedCurrentId = trim((string) $currentSaintId);
+    if ($requestedCurrentId !== '' && !isset($context['saint_items_by_id'][$requestedCurrentId])) {
       return NULL;
     }
 
@@ -306,7 +317,10 @@ class SaintPagePayloadBuilder {
       return NULL;
     }
 
-    $dayData = $this->calendarApi->getDayData($year, $month, $day);
+    $apiLanguage = $this->getApiLanguage();
+    $dayData = $apiLanguage === NULL
+      ? $this->calendarApi->getDayData($year, $month, $day)
+      : $this->calendarApi->getDayData($year, $month, $day, $apiLanguage);
     if (!$dayData) {
       return NULL;
     }
@@ -361,9 +375,7 @@ class SaintPagePayloadBuilder {
       '#hagiography_labels' => $variables['hagiography_labels'],
       '#has_translations' => $variables['has_translations'],
       '#liturgical_text_links' => $variables['liturgical_text_links'],
-      '#linked_reading_groups' => $variables['linked_reading_groups'],
-      '#linked_reading_label' => $variables['linked_reading_label'],
-      '#linked_reading_heading_id' => $variables['linked_reading_heading_id'],
+      '#additional_sections' => $variables['additional_sections'],
       '#attach_day_page_library' => $attachLibrary,
       '#render_icon_viewer' => $renderIconViewer,
       '#render_icon_gallery_in_header' => $renderIconGalleryInHeader,
@@ -371,12 +383,31 @@ class SaintPagePayloadBuilder {
   }
 
   /**
-   * Builds the shared page context without looking up linked Drupal readings.
+   * Builds the page context and lets other modules extend it.
+   *
+   * Only the full saint page and the full same-day collection use this. The
+   * sidebar and links-only projections use buildBasePageContext() so that
+   * extensions, such as linked readings, never run for them.
    *
    * @return array<string, mixed>|null
    *   Shared context or NULL when unavailable.
    */
-  private function buildPageContextWithoutLinkedReadings(string $year, string $month, string $day): ?array {
+  private function buildFullPageContext(string $year, string $month, string $day): ?array {
+    $context = $this->buildBasePageContext($year, $month, $day);
+    if ($context !== NULL) {
+      $this->moduleHandler?->alter('orthodox_calendar_saint_page_context', $context);
+    }
+
+    return $context;
+  }
+
+  /**
+   * Builds the shared page context without any module extensions.
+   *
+   * @return array<string, mixed>|null
+   *   Shared context or NULL when unavailable.
+   */
+  private function buildBasePageContext(string $year, string $month, string $day): ?array {
     if (
       !$this->isValidDate($year, $month, $day)
       || !$this->saintPagePublicationPolicy->requestCanViewSaintPage()
@@ -384,7 +415,10 @@ class SaintPagePayloadBuilder {
       return NULL;
     }
 
-    $dayData = $this->calendarApi->getDayData($year, $month, $day);
+    $apiLanguage = $this->getApiLanguage();
+    $dayData = $apiLanguage === NULL
+      ? $this->calendarApi->getDayData($year, $month, $day)
+      : $this->calendarApi->getDayData($year, $month, $day, $apiLanguage);
     if (!$dayData) {
       return NULL;
     }
@@ -407,15 +441,17 @@ class SaintPagePayloadBuilder {
     );
 
     $allSaintIds = array_keys($saintItemsById);
-    $hymnographyById = $this->calendarApi->getHymnographyByIds($allSaintIds);
-    $akathistsById = $this->liturgicalTextPagePayloadBuilder === NULL
-      ? []
-      : $this->calendarApi->getAkathistsByIds($allSaintIds);
-    $canonsById = $this->liturgicalTextPagePayloadBuilder === NULL
-      ? []
-      : $this->calendarApi->getCanonsByIds($allSaintIds);
+    $hymnographyById = $apiLanguage === NULL
+      ? $this->calendarApi->getHymnographyByIds($allSaintIds)
+      : $this->calendarApi->getHymnographyByIds($allSaintIds, $apiLanguage);
+    $akathistsById = $this->liturgicalTextPagePayloadBuilder instanceof SaintLiturgicalTextPagePayloadBuilder
+      ? $this->calendarApi->getAkathistsByIds($allSaintIds, $apiLanguage ?? 'ru')
+      : [];
+    $canonsById = $this->liturgicalTextPagePayloadBuilder instanceof SaintLiturgicalTextPagePayloadBuilder
+      ? $this->calendarApi->getCanonsByIds($allSaintIds, $apiLanguage ?? 'ru')
+      : [];
     $orderedSaintIds = $this->buildOrderedSaintIds($dayData, $hymnographyById, $akathistsById, $canonsById);
-    $currentDate = new \DateTimeImmutable("$year-$month-$day", $this->getSiteTimezone());
+    $currentDate = new \DateTimeImmutable(sprintf('%s-%s-%s', $year, $month, $day), $this->getSiteTimezone());
     $oldStyle = '';
 
     if (!empty($dayData['julianDate'])) {
@@ -435,16 +471,61 @@ class SaintPagePayloadBuilder {
       'canons_by_id' => $canonsById,
       'saint_items_by_id' => $saintItemsById,
       'ordered_saint_ids' => $orderedSaintIds,
-      'linked_reading_groups' => [],
+      'label_context_by_id' => $this->buildLabelContexts($saintItemsById),
+      'saint_sections' => [],
       'cache' => [
         'tags' => [
           $this->calendarApi->cacheTag(),
-          "orthodox_calendar:month:{$year}:{$month}",
+          'config:orthodox_calendar.settings',
+          sprintf('orthodox_calendar:month:%s:%s', $year, $month),
           IconRegistryRepository::ICON_CACHE_TAG,
         ],
-        'max-age' => 86400,
+        'max-age' => $this->getDayCacheMaxAge(),
       ],
     ];
+  }
+
+  /**
+   * Resolves the hagiography label context ("feast" or "saint") per saint.
+   *
+   * @param array<string, array<string, mixed>> $saintItemsById
+   *   Day saint items keyed by saint ID.
+   *
+   * @return array<string, string>
+   *   Label contexts keyed by saint ID.
+   */
+  private function buildLabelContexts(array $saintItemsById): array {
+    $contexts = [];
+    foreach ($saintItemsById as $saintId => $saint) {
+      $contexts[(string) $saintId] = $this->resolveHagiographyLabelContext(
+        is_numeric($saint['typeId'] ?? NULL) ? (int) $saint['typeId'] : 9999,
+        trim((string) ($saint['name'] ?? '')),
+      );
+    }
+
+    return $contexts;
+  }
+
+  /**
+   * Returns the normalized interface language when the manager is available.
+   */
+  private function getApiLanguage(): ?string {
+    if (!$this->languageManager instanceof LanguageManagerInterface) {
+      return NULL;
+    }
+
+    return $this->calendarApi->normalizeRequestedLanguage(
+      $this->languageManager->getCurrentLanguage()->getId(),
+    );
+  }
+
+  /**
+   * Returns the shared day-cache lifetime with a mock-safe fallback.
+   */
+  private function getDayCacheMaxAge(): int {
+    $maxAge = $this->calendarApi->getDayCacheMaxAge(time());
+
+    return $maxAge > 0 ? $maxAge : CalendarApiService::DAY_CACHE_TTL;
   }
 
   /**
@@ -494,14 +575,7 @@ class SaintPagePayloadBuilder {
       'hagiography_labels' => $prepared['hagiography_labels'],
       'has_translations' => $prepared['has_translations'],
       'liturgical_text_links' => $saintData['liturgical_text_links'],
-      'linked_reading_groups' => array_values(array_filter(
-        $context['linked_reading_groups'],
-        static fn (array $group): bool => $group['calendarId'] === $saintId && $group['items'] !== [],
-      )),
-      'linked_reading_label' => $labelContext === 'feast'
-        ? 'Чтение о празднике'
-        : 'Чтение о святом',
-      'linked_reading_heading_id' => 'orthodox-calendar-saint-readings-title-' . hash('sha256', $saintId),
+      'additional_sections' => $context['saint_sections'][$saintId] ?? [],
     ];
   }
 
@@ -549,7 +623,7 @@ class SaintPagePayloadBuilder {
    *   Link rows.
    */
   private function buildLiturgicalTextLinks(array $context, string $saintId): array {
-    if ($this->liturgicalTextPagePayloadBuilder === NULL) {
+    if (!$this->liturgicalTextPagePayloadBuilder instanceof SaintLiturgicalTextPagePayloadBuilder) {
       return [];
     }
 
@@ -606,8 +680,8 @@ class SaintPagePayloadBuilder {
         'name' => $saintName,
         'icon_caption' => $iconCaption,
         'accessible_name' => $this->buildAccessibleIconName($saint, (int) $delta, $iconCaption),
-        'icon_url' => (string) ($variant['icon_url'] ?? ''),
-        'viewer_url' => (string) ($variant['viewer_url'] ?? ''),
+        'icon_url' => $variant['icon_url'],
+        'viewer_url' => $variant['viewer_url'],
       ];
     }
 
@@ -661,6 +735,10 @@ class SaintPagePayloadBuilder {
    * Builds a same-origin proxy URL for one API icon.
    */
   private function buildIconProxyUrl(array $icon, string $saintId): string {
+    if (!preg_match('/^[A-Za-z0-9_-]+$/', $saintId)) {
+      return '';
+    }
+
     $path = trim((string) ($icon['path'] ?? ''));
     if ($path === '') {
       $urlPath = parse_url(trim((string) ($icon['url'] ?? '')), \PHP_URL_PATH);
@@ -896,7 +974,7 @@ class SaintPagePayloadBuilder {
       '12' => 'декабря',
     ];
 
-    return $date->format('j') . ' ' . ($months[$date->format('m')] ?? '');
+    return $date->format('j') . ' ' . $months[$date->format('m')];
   }
 
   /**
@@ -981,9 +1059,8 @@ class SaintPagePayloadBuilder {
     }
 
     $caption = preg_replace('/^Иконы\b/u', 'Икона', $caption, 1) ?? $caption;
-    $caption = preg_replace('/,\s*именуемой\b/u', ', именуемая', $caption, 1) ?? $caption;
 
-    return $caption;
+    return preg_replace('/,\s*именуемой\b/u', ', именуемая', $caption, 1) ?? $caption;
   }
 
 }

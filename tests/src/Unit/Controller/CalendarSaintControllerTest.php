@@ -6,6 +6,9 @@ namespace Drupal\Tests\orthodox_calendar\Unit\Controller;
 
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\ImmutableConfig;
+use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\Language\LanguageInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Routing\UrlGeneratorInterface;
 use Drupal\orthodox_calendar\Controller\CalendarSaintController;
 use Drupal\orthodox_calendar\Service\CalendarApiService;
@@ -15,7 +18,6 @@ use Drupal\orthodox_calendar\Service\SaintHagiographyNormalizer;
 use Drupal\orthodox_calendar\Service\SaintPagePayloadBuilder;
 use Drupal\orthodox_calendar\Service\SaintPagePublicationPolicy;
 use Drupal\orthodox_calendar\Service\SaintPageUrlBuilder;
-use Drupal\orthodox_calendar_algolia\Service\CalendarMetadataBuilder;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -23,116 +25,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Tests the CalendarSaintController controller.
+ * Tests CalendarSaintController.
  */
 #[CoversClass(CalendarSaintController::class)]
 #[Group('orthodox_calendar')]
 final class CalendarSaintControllerTest extends UnitTestCase {
 
   /**
-   * Keeps the route context when linked readings add cache contexts.
+   * Verifies saint pages expose carousel state.
    */
-  public function testViewKeepsPathCacheContext(): void {
-    $payloadBuilder = $this->createMock(SaintPagePayloadBuilder::class);
-    $payloadBuilder->method('buildSaintPage')->willReturn([
-      'render' => ['#theme' => 'orthodox_calendar_saint'],
-      'saint' => ['id' => '1512'],
-      'cache' => [
-        'tags' => ['node_list'],
-        'contexts' => ['user.permissions'],
-        'max-age' => 3600,
-      ],
-    ]);
-    $controller = new CalendarSaintController($payloadBuilder);
-
-    $build = $controller->view('2026', '09', '08', '1512');
-
-    $this->assertContains('url.path', $build['#cache']['contexts']);
-    $this->assertContains('user.permissions', $build['#cache']['contexts']);
-    $this->assertContains('node_list', $build['#cache']['tags']);
-    $this->assertSame(3600, $build['#cache']['max-age']);
-  }
-
-  /**
-   * Covers narrative headings through the full page payload path.
-   */
-  #[DataProvider('narrativeHeadingCases')]
-  public function testNarrativeHeadings(int $typeId, string $name, string $type, string $section, string $shortLabel, string $fullLabel): void {
-    $calendarApi = $this->createMock(CalendarApiService::class);
-    $calendarApi->method('getDayData')->willReturn([
-      'saints' => [
-        ['id' => '1583', 'name' => $name, 'typeId' => $typeId, 'displayTypeId' => 101],
-        ['id' => '1582', 'name' => 'Память блаженной Марии Дивеевской', 'typeId' => 19],
-      ],
-    ]);
-    $calendarApi->method('getHymnographyByIds')->willReturn([
-      '1583' => [
-        'hagiography' => [
-          'short' => ['type' => $type, 'texts' => ['ru' => 'Краткий текст']],
-          'full' => ['type' => $type, 'texts' => ['ru' => 'Подробный текст', 'en' => 'History or life']],
-        ],
-      ],
-    ]);
-    $calendarApi->method('cacheTag')->willReturn('orthodox_calendar:data');
-    $policy = $this->createMock(SaintPagePublicationPolicy::class);
-    $policy->method('requestCanViewSaintPage')->willReturn(TRUE);
-    $policy->method('hasMeaningfulContent')->willReturn(TRUE);
-    $controller = new CalendarSaintController($this->createPayloadBuilder(
-      $calendarApi, $policy, $this->createMock(IconRenderResolver::class),
-    ));
-
-    $build = $controller->view('2026', '09', '08', '1583');
-    $this->assertSame($section, $build['#hagiography_labels']['section']);
-    if (str_contains($name, 'икн.') || str_contains($name, 'Б.М.')) {
-      $this->assertFalse($build['#saint']['is_theotokos_icon']);
-      $this->assertSame('Память блаженной Марии Дивеевской', $build['#saint']['next']['name']);
-    }
-    $this->assertSame($shortLabel, $build['#hagiography_short_items'][0]['summary_label']);
-    $this->assertSame($fullLabel, $build['#hagiography_full_items'][0]['summary_label']);
-    $this->assertSame($type === 'history' ? 'Detailed History' : 'Full Life', $build['#hagiography_full_items'][1]['summary_label']);
-  }
-
-  /**
-   * Provides icon, feast, event, and life cases, including API abbreviations.
-   *
-   * @return array<string, array{int, string, string, string, string, string}>
-   *   Narrative heading cases keyed by description.
-   */
-  public static function narrativeHeadingCases(): array {
-    $history = ['Краткая история', 'Подробная история'];
-    return [
-      'Vladimir icon abbreviation' => [
-        4,
-        'Сретение икн. Б.М. Владимирской в память чудесного спасения Москвы от нашествия Тамерлана (1395)',
-        'history',
-        'История иконы',
-        ...$history,
-      ],
-      'spaced abbreviation' => [4, 'Сретение икн. Б. М. Владимирской', 'history', 'История иконы', ...$history],
-      'abbreviated icon only' => [
-        4,
-        'Сретение икн. Божией Матери Владимирской',
-        'history',
-        'История иконы',
-        ...$history,
-      ],
-      'abbreviated Theotokos only' => [4, 'Сретение иконы Б.М. Владимирской', 'history', 'История иконы', ...$history],
-      'canonical icon category' => [17, 'Псково-Печерская Умиление', 'history', 'История иконы', ...$history],
-      'full icon name' => [4, 'Празднование Владимирской иконы Божией Матери', 'history', 'История иконы', ...$history],
-      'feast' => [3, 'Рождество Пресвятой Богородицы', 'history', 'История праздника', ...$history],
-      'historical event category' => [101, 'Основание обители', 'history', 'История', ...$history],
-      'legacy historical event' => [4, 'Память избавления города', 'history', 'История', ...$history],
-      'icon word alone' => [4, 'История иконописца', 'history', 'История', ...$history],
-      'Theotokos word alone' => [4, 'Богородицы ради', 'history', 'История', ...$history],
-      'life' => [19, 'Память блаженной Марии Дивеевской', 'hagiography', 'Житие', 'Краткое житие', 'Полное житие'],
-      'untyped life' => [4, 'Святитель', '', 'Житие', 'Краткое житие', 'Полное житие'],
-    ];
-  }
-
-  /**
-   * Verifies saint pages attach SEO metadata head elements.
-   */
-  public function testViewAttachesHtmlHeadMetadata(): void {
+  public function testViewExposesCarouselState(): void {
     $calendarApi = $this->createMock(CalendarApiService::class);
     $calendarApi->method('getDayData')
       ->with('2026', '03', '18')
@@ -172,18 +74,76 @@ final class CalendarSaintControllerTest extends UnitTestCase {
         $publicationPolicy,
         $this->createMock(IconRenderResolver::class),
       ),
-      new CalendarMetadataBuilder($this->createConfigFactory(), $this->createUrlGenerator()),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
     );
 
     $build = $controller->view('2026', '03', '18', '782');
 
-    $this->assertArrayHasKey('html_head', $build['#attached']);
-    $headMarkup = json_encode($build['#attached']['html_head'], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE);
-    $this->assertStringContainsString('canonical', $headMarkup);
-    $this->assertStringContainsString('orthodox-calendar\\/2026\\/03\\/18\\/saint\\/782', $headMarkup);
-    $this->assertStringContainsString('Святитель Григорий Палама', $headMarkup);
-    $this->assertStringContainsString('Архиепископ и учитель Церкви', $headMarkup);
     $this->assertSame('782', $build['#attached']['drupalSettings']['orthodoxCalendarSaintCarousel']['currentSaintId']);
+    // Saints inside the day collection share one preload URL so the endpoint
+    // stores a single cache entry per day and language.
+    $this->assertSame(
+      '/api/orthodox-calendar/day/2026/03/18/saints',
+      $build['#attached']['drupalSettings']['orthodoxCalendarSaintCarousel']['dataUrl'],
+    );
+    $this->assertContains('languages:language_interface', $build['#cache']['contexts']);
+  }
+
+  /**
+   * Verifies saints outside day navigation still request their own collection.
+   */
+  public function testViewRequestsSingleSaintCollectionOutsideDayNavigation(): void {
+    $calendarApi = $this->createMock(CalendarApiService::class);
+    $calendarApi->method('getDayData')
+      ->with('2026', '03', '18')
+      ->willReturn([
+        'dayOfWeek' => 'Среда',
+        'saints' => [
+          [
+            'id' => '782',
+            'name' => 'Святитель Григорий Палама',
+            // Type 1 saints are excluded from ordered day navigation.
+            'typeId' => 1,
+          ],
+        ],
+      ]);
+    $calendarApi->method('getHymnographyByIds')
+      ->with(['782'])
+      ->willReturn([
+        '782' => [
+          'hagiography' => [
+            'short' => [
+              'texts' => ['Архиепископ и учитель Церкви.'],
+            ],
+          ],
+        ],
+      ]);
+    $calendarApi->method('cacheTag')
+      ->willReturn('orthodox_calendar:data');
+
+    $publicationPolicy = $this->createMock(SaintPagePublicationPolicy::class);
+    $publicationPolicy->method('requestCanViewSaintPage')
+      ->willReturn(TRUE);
+    $publicationPolicy->method('hasMeaningfulContent')
+      ->willReturn(TRUE);
+
+    $controller = new CalendarSaintController(
+      $this->createPayloadBuilder(
+        $calendarApi,
+        $publicationPolicy,
+        $this->createMock(IconRenderResolver::class),
+      ),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
+    );
+
+    $build = $controller->view('2026', '03', '18', '782');
+
+    $this->assertSame(
+      '/api/orthodox-calendar/day/2026/03/18/saints?current=782',
+      $build['#attached']['drupalSettings']['orthodoxCalendarSaintCarousel']['dataUrl'],
+    );
   }
 
   /**
@@ -234,6 +194,8 @@ final class CalendarSaintControllerTest extends UnitTestCase {
         $publicationPolicy,
         $iconRenderResolver,
       ),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
     );
 
     $build = $controller->view('2026', '03', '18', '782');
@@ -306,6 +268,8 @@ final class CalendarSaintControllerTest extends UnitTestCase {
         $publicationPolicy,
         $iconRenderResolver,
       ),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
     );
 
     $build = $controller->view('2026', '03', '18', '782');
@@ -371,6 +335,8 @@ final class CalendarSaintControllerTest extends UnitTestCase {
         $publicationPolicy,
         $iconRenderResolver,
       ),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
     );
 
     $build = $controller->view('2026', '03', '18', '782');
@@ -445,14 +411,16 @@ final class CalendarSaintControllerTest extends UnitTestCase {
         $publicationPolicy,
         $this->createMock(IconRenderResolver::class),
       ),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
     );
 
     $build = $controller->view('2026', '03', '20', '784');
 
     $this->assertCount(3, $build['#prayers']);
-    $this->assertSame('Молитва 1-я', $build['#prayers'][0]['heading'] ?? NULL);
-    $this->assertSame('Молитва 2-я', $build['#prayers'][1]['heading'] ?? NULL);
-    $this->assertSame('Молитва 3-я', $build['#prayers'][2]['heading'] ?? NULL);
+    $this->assertSame('Prayer 1', $build['#prayers'][0]['heading'] ?? NULL);
+    $this->assertSame('Prayer 2', $build['#prayers'][1]['heading'] ?? NULL);
+    $this->assertSame('Prayer 3', $build['#prayers'][2]['heading'] ?? NULL);
   }
 
   /**
@@ -502,6 +470,8 @@ final class CalendarSaintControllerTest extends UnitTestCase {
         $publicationPolicy,
         $this->createMock(IconRenderResolver::class),
       ),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
     );
 
     $build = $controller->view('2026', '03', '21', '785');
@@ -566,12 +536,14 @@ final class CalendarSaintControllerTest extends UnitTestCase {
         $publicationPolicy,
         $this->createMock(IconRenderResolver::class),
       ),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
     );
 
     $build = $controller->view('2026', '03', '22', '786');
 
     $this->assertCount(2, $build['#hagiography_full_items']);
-    $this->assertSame('Полное житие', $build['#hagiography_full_items'][0]['summary_label']);
+    $this->assertSame('Full Life', $build['#hagiography_full_items'][0]['summary_label']);
     $this->assertSame('<p>Русское житие</p>', $build['#hagiography_full_items'][0]['text']);
     $this->assertSame('Русский автор', $build['#hagiography_full_items'][0]['author']);
     $this->assertSame('Full Life', $build['#hagiography_full_items'][1]['summary_label']);
@@ -625,6 +597,8 @@ final class CalendarSaintControllerTest extends UnitTestCase {
         $publicationPolicy,
         $this->createMock(IconRenderResolver::class),
       ),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
     );
 
     $build = $controller->view('2026', '03', '23', '787');
@@ -724,18 +698,20 @@ final class CalendarSaintControllerTest extends UnitTestCase {
         $publicationPolicy,
         $this->createMock(IconRenderResolver::class),
       ),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
     );
 
     $build = $controller->view('2026', '04', '13', '652');
 
     $this->assertCount(2, $build['#hagiography_short_items']);
     $this->assertSame('Краткое житие Авды и Вениамина', $build['#hagiography_short_items'][0]['summary_label']);
-    $this->assertSame('Краткое житие 2', $build['#hagiography_short_items'][1]['summary_label']);
+    $this->assertSame('Short Life 2', $build['#hagiography_short_items'][1]['summary_label']);
 
     $this->assertCount(2, $build['#hagiography_full_items']);
     $this->assertSame('Память святых мучеников Авды и Вениамина', $build['#hagiography_full_items'][0]['summary_label']);
     $this->assertSame('свт. Димитрий Ростовский', $build['#hagiography_full_items'][0]['author']);
-    $this->assertSame('Полное житие 2', $build['#hagiography_full_items'][1]['summary_label']);
+    $this->assertSame('Full Life 2', $build['#hagiography_full_items'][1]['summary_label']);
     $this->assertSame('свт. Филарет Черниговский', $build['#hagiography_full_items'][1]['author']);
   }
 
@@ -761,6 +737,169 @@ final class CalendarSaintControllerTest extends UnitTestCase {
     $this->assertStringNotContainsString('javascript:alert(1)', $sanitizedHtml);
     $this->assertStringContainsString('<a href="alert(1)">Опасная ссылка</a>', $sanitizedHtml);
     $this->assertStringContainsString('Опасная ссылка', $sanitizedHtml);
+  }
+
+  /**
+   * Keeps the route context when linked readings add cache contexts.
+   */
+  public function testViewKeepsPathCacheContext(): void {
+    $payloadBuilder = $this->createMock(SaintPagePayloadBuilder::class);
+    $payloadBuilder->method('buildSaintPage')->willReturn([
+      'render' => ['#theme' => 'orthodox_calendar_saint'],
+      'saint' => ['id' => '1512'],
+      'cache' => [
+        'tags' => ['node_list'],
+        'contexts' => ['user.permissions'],
+        'max-age' => 3600,
+      ],
+    ]);
+    $controller = new CalendarSaintController(
+      $payloadBuilder,
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
+    );
+
+    $build = $controller->view('2026', '09', '08', '1512');
+
+    $this->assertContains('url.path', $build['#cache']['contexts']);
+    $this->assertContains('user.permissions', $build['#cache']['contexts']);
+    $this->assertContains('node_list', $build['#cache']['tags']);
+    $this->assertSame(3600, $build['#cache']['max-age']);
+  }
+
+  /**
+   * Covers narrative headings through the full page payload path.
+   */
+  #[DataProvider('narrativeHeadingCases')]
+  public function testNarrativeHeadings(int $typeId, string $name, string $type, string $section, string $shortLabel, string $fullLabel): void {
+    $calendarApi = $this->createMock(CalendarApiService::class);
+    $calendarApi->method('getDayData')->willReturn([
+      'saints' => [
+        ['id' => '1583', 'name' => $name, 'typeId' => $typeId, 'displayTypeId' => 101],
+        ['id' => '1582', 'name' => 'Память блаженной Марии Дивеевской', 'typeId' => 19],
+      ],
+    ]);
+    $calendarApi->method('getHymnographyByIds')->willReturn([
+      '1583' => [
+        'hagiography' => [
+          'short' => ['type' => $type, 'texts' => ['ru' => 'Краткий текст']],
+          'full' => ['type' => $type, 'texts' => ['ru' => 'Подробный текст', 'en' => 'History or life']],
+        ],
+      ],
+    ]);
+    $calendarApi->method('cacheTag')->willReturn('orthodox_calendar:data');
+    $policy = $this->createMock(SaintPagePublicationPolicy::class);
+    $policy->method('requestCanViewSaintPage')->willReturn(TRUE);
+    $policy->method('hasMeaningfulContent')->willReturn(TRUE);
+    $controller = new CalendarSaintController(
+      $this->createPayloadBuilder($calendarApi, $policy, $this->createMock(IconRenderResolver::class)),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
+    );
+
+    $build = $controller->view('2026', '09', '08', '1583');
+    $this->assertSame($section, $build['#hagiography_labels']['section']);
+    if (str_contains($name, 'икн.') || str_contains($name, 'Б.М.')) {
+      $this->assertFalse($build['#saint']['is_theotokos_icon']);
+      $this->assertSame('Память блаженной Марии Дивеевской', $build['#saint']['next']['name']);
+    }
+    $this->assertSame($shortLabel, $build['#hagiography_short_items'][0]['summary_label']);
+    $this->assertSame($fullLabel, $build['#hagiography_full_items'][0]['summary_label']);
+    $this->assertSame($type === 'history' ? 'Detailed History' : 'Full Life', $build['#hagiography_full_items'][1]['summary_label']);
+  }
+
+  /**
+   * Provides icon, feast, event, and life cases, including API abbreviations.
+   *
+   * @return array<string, array{int, string, string, string, string, string}>
+   *   Narrative heading cases keyed by description.
+   */
+  public static function narrativeHeadingCases(): array {
+    $history = ['Brief History', 'Detailed History'];
+    return [
+      'Vladimir icon abbreviation' => [
+        4,
+        'Сретение икн. Б.М. Владимирской в память чудесного спасения Москвы от нашествия Тамерлана (1395)',
+        'history',
+        'History of the icon',
+        ...$history,
+      ],
+      'spaced abbreviation' => [4, 'Сретение икн. Б. М. Владимирской', 'history', 'History of the icon', ...$history],
+      'abbreviated icon only' => [
+        4,
+        'Сретение икн. Божией Матери Владимирской',
+        'history',
+        'History of the icon',
+        ...$history,
+      ],
+      'abbreviated Theotokos only' => [
+        4,
+        'Сретение иконы Б.М. Владимирской',
+        'history',
+        'History of the icon',
+        ...$history,
+      ],
+      'canonical icon category' => [17, 'Псково-Печерская Умиление', 'history', 'History of the icon', ...$history],
+      'full icon name' => [
+        4,
+        'Празднование Владимирской иконы Божией Матери',
+        'history',
+        'History of the icon',
+        ...$history,
+      ],
+      'feast' => [3, 'Рождество Пресвятой Богородицы', 'history', 'History of the feast', ...$history],
+      'historical event category' => [101, 'Основание обители', 'history', 'History', ...$history],
+      'legacy historical event' => [4, 'Память избавления города', 'history', 'History', ...$history],
+      'icon word alone' => [4, 'История иконописца', 'history', 'History', ...$history],
+      'Theotokos word alone' => [4, 'Богородицы ради', 'history', 'History', ...$history],
+      'life' => [19, 'Память блаженной Марии Дивеевской', 'hagiography', 'Life', 'Short Life', 'Full Life'],
+      'untyped life' => [4, 'Святитель', '', 'Life', 'Short Life', 'Full Life'],
+    ];
+  }
+
+  /**
+   * Verifies saint pages let other modules alter the build with page context.
+   */
+  public function testViewInvokesPageBuildAlter(): void {
+    $calendarApi = $this->createMock(CalendarApiService::class);
+    $calendarApi->method('getDayData')->willReturn([
+      'saints' => [
+        ['id' => '782', 'name' => 'Святитель Григорий Палама', 'typeId' => 18],
+      ],
+    ]);
+    $calendarApi->method('getHymnographyByIds')->willReturn([
+      '782' => ['hagiography' => ['short' => ['texts' => ['Архиепископ.']]]],
+    ]);
+    $calendarApi->method('cacheTag')->willReturn('orthodox_calendar:data');
+    $policy = $this->createMock(SaintPagePublicationPolicy::class);
+    $policy->method('requestCanViewSaintPage')->willReturn(TRUE);
+    $policy->method('hasMeaningfulContent')->willReturn(TRUE);
+
+    $captured = [];
+    $moduleHandler = $this->createMock(ModuleHandlerInterface::class);
+    $moduleHandler->expects($this->once())
+      ->method('alter')
+      ->willReturnCallback(static function (string $type, array $build, array $context) use (&$captured): void {
+        $captured = ['type' => $type, 'build' => $build, 'context' => $context];
+      });
+
+    $controller = new CalendarSaintController(
+      $this->createPayloadBuilder($calendarApi, $policy, $this->createMock(IconRenderResolver::class)),
+      $this->createUrlGenerator(),
+      $this->createLanguageManager(),
+      $moduleHandler,
+    );
+    $controller->view('2026', '03', '18', '782');
+
+    $this->assertSame('orthodox_calendar_page_build', $captured['type']);
+    $this->assertSame('orthodox_calendar_saint', $captured['build']['#theme']);
+    $this->assertSame('saint', $captured['context']['page']);
+    $this->assertSame(['2026', '03', '18'], [
+      $captured['context']['year'],
+      $captured['context']['month'],
+      $captured['context']['day'],
+    ]);
+    $this->assertSame('Святитель Григорий Палама', $captured['context']['payload']['metadata_saint']['name']);
   }
 
   /**
@@ -820,6 +959,7 @@ final class CalendarSaintControllerTest extends UnitTestCase {
     $urlGenerator = $this->createMock(UrlGeneratorInterface::class);
     $urlGenerator->method('generateFromRoute')
       ->willReturnCallback(static function (string $routeName, array $parameters = [], array $options = []): string {
+        $query = $options['query'] ?? [];
         $path = match ($routeName) {
           'orthodox_calendar.day' => sprintf(
             '/orthodox-calendar/%s/%s/%s',
@@ -834,6 +974,13 @@ final class CalendarSaintControllerTest extends UnitTestCase {
             $parameters['day'],
             $parameters['saint_id'],
           ),
+          'orthodox_calendar.day_saints' => sprintf(
+            '/api/orthodox-calendar/day/%s/%s/%s/saints%s',
+            $parameters['year'],
+            $parameters['month'],
+            $parameters['day'],
+            $query === [] ? '' : '?' . http_build_query($query),
+          ),
           'orthodox_calendar.icon_proxy' => sprintf(
             '/api/orthodox-calendar/proxy/icon/%s/%s/%s',
             $parameters['source_id'],
@@ -843,10 +990,23 @@ final class CalendarSaintControllerTest extends UnitTestCase {
           default => '/generated-url',
         };
 
-        return !empty($options['absolute']) ? 'https://example.test' . $path : $path;
+        return empty($options['absolute']) ? $path : 'https://example.test' . $path;
       });
 
     return $urlGenerator;
+  }
+
+  /**
+   * Creates a language manager for language-aware route generation.
+   */
+  private function createLanguageManager(): LanguageManagerInterface {
+    $language = $this->createMock(LanguageInterface::class);
+    $language->method('getId')->willReturn('ru');
+
+    $languageManager = $this->createMock(LanguageManagerInterface::class);
+    $languageManager->method('getCurrentLanguage')->willReturn($language);
+
+    return $languageManager;
   }
 
 }

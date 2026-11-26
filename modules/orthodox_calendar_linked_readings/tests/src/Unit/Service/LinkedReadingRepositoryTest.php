@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Drupal\Tests\orthodox_calendar\Unit\Service;
+namespace Drupal\Tests\orthodox_calendar_linked_readings\Unit\Service;
 
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
@@ -13,7 +13,7 @@ use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\GeneratedUrl;
 use Drupal\Core\Routing\UrlGeneratorInterface;
 use Drupal\node\NodeInterface;
-use Drupal\orthodox_calendar\Service\LinkedReadingRepository;
+use Drupal\orthodox_calendar_linked_readings\Service\LinkedReadingRepository;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
@@ -22,7 +22,7 @@ use PHPUnit\Framework\Attributes\Group;
  * Tests linked-reading repository cache metadata.
  */
 #[CoversClass(LinkedReadingRepository::class)]
-#[Group('orthodox_calendar')]
+#[Group('orthodox_calendar_linked_readings')]
 final class LinkedReadingRepositoryTest extends UnitTestCase {
 
   /**

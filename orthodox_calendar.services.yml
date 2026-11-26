@@ -14,6 +14,7 @@ services:
       - "@state"
       - "@cache_tags.invalidator"
       - "@lock"
+      - "@language_manager"
 
   cache.orthodox_calendar:
     class: Drupal\Core\Cache\CacheBackendInterface
@@ -32,6 +33,7 @@ services:
     arguments:
       - '@language_manager'
       - '@orthodox_calendar.api'
+      - '@datetime.time'
     tags:
       - { name: breadcrumb_builder, priority: 1105 }
 
@@ -47,6 +49,8 @@ services:
 
   orthodox_calendar.saint_hagiography_label_resolver:
     class: Drupal\orthodox_calendar\Service\SaintHagiographyLabelResolver
+    arguments:
+      - '@string_translation'
 
   orthodox_calendar.saint_preview_content_builder:
     class: Drupal\orthodox_calendar\Service\SaintPreviewContentBuilder
@@ -72,21 +76,6 @@ services:
   orthodox_calendar.liturgical_text_row_normalizer:
     class: Drupal\orthodox_calendar\Service\LiturgicalTextRowNormalizer
 
-  orthodox_calendar.calendar_item_id_collector:
-    class: Drupal\orthodox_calendar\Service\CalendarItemIdCollector
-
-  orthodox_calendar.linked_reading_repository:
-    class: Drupal\orthodox_calendar\Service\LinkedReadingRepository
-    arguments:
-      - '@entity_type.manager'
-
-  orthodox_calendar.linked_reading_context_builder:
-    class: Drupal\orthodox_calendar\Service\LinkedReadingContextBuilder
-    arguments:
-      - '@orthodox_calendar.calendar_item_id_collector'
-      - '@orthodox_calendar.linked_reading_repository'
-      - '@logger.channel.orthodox_calendar'
-
   orthodox_calendar.saint_page_payload_builder:
     class: Drupal\orthodox_calendar\Service\SaintPagePayloadBuilder
     arguments:
@@ -99,7 +88,8 @@ services:
       - '@config.factory'
       - '@orthodox_calendar.saint_liturgical_text_page_payload_builder'
       - '@orthodox_calendar.liturgical_text_row_normalizer'
-      - '@orthodox_calendar.linked_reading_context_builder'
+      - '@language_manager'
+      - '@module_handler'
 
   orthodox_calendar.saint_liturgical_text_page_payload_builder:
     class: Drupal\orthodox_calendar\Service\SaintLiturgicalTextPagePayloadBuilder
@@ -110,6 +100,7 @@ services:
       - '@config.factory'
       - '@request_stack'
       - '@orthodox_calendar.liturgical_text_row_normalizer'
+      - '@orthodox_calendar.saint_page_publication_policy'
 
   orthodox_calendar.icon_registry_repository:
     class: Drupal\orthodox_calendar\Service\IconRegistryRepository
@@ -151,6 +142,7 @@ services:
       - '@orthodox_calendar.icon_path_resolver'
       - '@logger.factory'
       - '@cache_tags.invalidator'
+      - '@config.factory'
 
   orthodox_calendar.icon_queue_processor:
     class: Drupal\orthodox_calendar\Service\IconQueueProcessor
@@ -172,6 +164,7 @@ services:
       - '@cache_tags.invalidator'
       - '@database'
       - '@logger.factory'
+      - '@config.factory'
 
   orthodox_calendar.icon_sync_manager:
     class: Drupal\orthodox_calendar\Service\IconSyncManager

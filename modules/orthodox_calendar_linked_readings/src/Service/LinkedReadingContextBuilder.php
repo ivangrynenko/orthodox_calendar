@@ -2,11 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Drupal\orthodox_calendar\Service;
+namespace Drupal\orthodox_calendar_linked_readings\Service;
 
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Database\DatabaseExceptionWrapper;
 use Drupal\Core\Entity\EntityStorageException;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -50,7 +51,31 @@ final class LinkedReadingContextBuilder {
   }
 
   /**
-   * Adds linked reading groups and cacheability to a saint-page context.
+   * Adds the day's reading section and its cacheability to a day-page build.
+   *
+   * @param array<string, mixed> $build
+   *   The orthodox_calendar_day render array.
+   * @param array<string, mixed> $dayData
+   *   Calendar API day data.
+   */
+  public function addToDayBuild(array &$build, array $dayData): void {
+    $linkedReadings = $this->buildDayGroups($dayData);
+    $build['#additional_sections']['linked_readings'] = [
+      '#theme' => 'orthodox_calendar_linked_readings',
+      '#groups' => $linkedReadings['groups'],
+      '#title' => new TranslatableMarkup('Reading for this day'),
+    ];
+
+    CacheableMetadata::createFromRenderArray($build)
+      ->merge($linkedReadings['cacheability'])
+      ->applyTo($build);
+  }
+
+  /**
+   * Adds linked reading sections and cacheability to a saint-page context.
+   *
+   * Each saint with readings gets a section under
+   * $context['saint_sections'][$saintId]['linked_readings'].
    *
    * @param array<string, mixed> $context
    *   Base saint-page context.
@@ -70,6 +95,20 @@ final class LinkedReadingContextBuilder {
     }
 
     $context['linked_reading_groups'] = $linkedReadings['groups'];
+    foreach ($linkedReadings['groups'] as $group) {
+      $saintId = (string) $group['calendarId'];
+      if ($group['items'] === [] || isset($context['saint_sections'][$saintId]['linked_readings'])) {
+        continue;
+      }
+      $context['saint_sections'][$saintId]['linked_readings'] = [
+        '#theme' => 'orthodox_calendar_saint_linked_readings',
+        '#items' => $group['items'],
+        '#label' => ($context['label_context_by_id'][$saintId] ?? 'saint') === 'feast'
+          ? new TranslatableMarkup('Reading about the feast')
+          : new TranslatableMarkup('Reading about the saint'),
+        '#heading_id' => 'orthodox-calendar-saint-readings-title-' . hash('sha256', $saintId),
+      ];
+    }
     $cacheability = CacheableMetadata::createFromRenderArray(['#cache' => $context['cache']])
       ->merge($linkedReadings['cacheability']);
     $context['cache']['tags'] = $cacheability->getCacheTags();

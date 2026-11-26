@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Drupal\orthodox_calendar\Service;
+namespace Drupal\orthodox_calendar_linked_readings\Service;
 
 /**
  * Collects opaque calendar item identifiers in API display order.
