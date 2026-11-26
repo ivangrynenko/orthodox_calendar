@@ -1,0 +1,17 @@
+{#
+/**
+ * @file
+ * Frontend redirect entry point for /orthodox-calendar.
+ *
+ * Available variables:
+ * - noscript_today_url: Server-side fallback URL to today's day page.
+ */
+#}
+<div class="orthodox-calendar-today-redirect">
+  <noscript>
+    <p>
+      {{ 'Для автоматического перехода нужен JavaScript.'|t }}
+      <a href="{{ noscript_today_url }}">{{ 'Перейти к сегодняшнему дню'|t }}</a>
+    </p>
+  </noscript>
+</div>

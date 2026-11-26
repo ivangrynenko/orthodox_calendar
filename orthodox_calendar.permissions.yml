@@ -1,0 +1,4 @@
+administer orthodox calendar configuration:
+  title: "Administer Orthodox Calendar configuration"
+  description: "Allows users to configure Orthodox Calendar settings."
+  restrict access: true

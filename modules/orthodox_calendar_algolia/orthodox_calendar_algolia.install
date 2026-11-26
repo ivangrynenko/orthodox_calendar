@@ -1,0 +1,69 @@
+<?php
+
+/**
+ * @file
+ * Install and update hooks for orthodox_calendar_algolia.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_schema().
+ *
+ * @phpstan-return array<string, array<string, mixed>>
+ */
+function orthodox_calendar_algolia_schema(): array {
+  return [
+    'orthodox_calendar_algolia_manifest' => [
+      'description' => 'Tracks incremental Algolia sync state for Orthodox Calendar pages.',
+      'fields' => [
+        'page_key' => [
+          'type' => 'varchar',
+          'length' => 255,
+          'not null' => TRUE,
+        ],
+        'content_hash' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'object_ids_json' => [
+          'type' => 'text',
+          'size' => 'big',
+          'not null' => TRUE,
+        ],
+        'doc_type' => [
+          'type' => 'varchar',
+          'length' => 32,
+          'not null' => TRUE,
+        ],
+        'route_path' => [
+          'type' => 'varchar',
+          'length' => 1024,
+          'not null' => TRUE,
+        ],
+        'source_date' => [
+          'type' => 'varchar',
+          'length' => 10,
+          'not null' => TRUE,
+        ],
+        'saint_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => FALSE,
+        ],
+        'last_seen_at' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+      ],
+      'primary key' => ['page_key'],
+      'indexes' => [
+        'doc_type' => ['doc_type'],
+        'source_date' => ['source_date'],
+        'last_seen_at' => ['last_seen_at'],
+      ],
+    ],
+  ];
+}
