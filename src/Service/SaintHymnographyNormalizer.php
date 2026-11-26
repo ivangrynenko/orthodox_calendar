@@ -59,7 +59,7 @@ final class SaintHymnographyNormalizer {
 
     foreach ($entries as $index => $entry) {
       $ordinal = isset($entry['delta']) && is_int($entry['delta']) ? $entry['delta'] + 1 : $index + 1;
-      $entries[$index]['heading'] = (string) $this->t('Молитва @number-я', [
+      $entries[$index]['heading'] = (string) $this->t('Prayer @number', [
         '@number' => (string) max(1, $ordinal),
       ]);
     }
