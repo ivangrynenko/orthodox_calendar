@@ -1,0 +1,23 @@
+orthodox_calendar.settings:
+  route_name: orthodox_calendar.settings
+  title: 'Orthodox Calendar Settings'
+  base_route: orthodox_calendar.settings
+  weight: 0
+
+orthodox_calendar.icon_sync_status:
+  route_name: orthodox_calendar.icon_sync_status
+  title: 'Icon Sync Status'
+  base_route: orthodox_calendar.settings
+  weight: 10
+
+orthodox_calendar.icon_sync_activity:
+  route_name: orthodox_calendar.icon_sync_activity
+  title: 'Icon Sync Activity'
+  base_route: orthodox_calendar.settings
+  weight: 20
+
+orthodox_calendar.icon_sync_actions:
+  route_name: orthodox_calendar.icon_sync_actions
+  title: 'Icon Sync Actions'
+  base_route: orthodox_calendar.settings
+  weight: 30

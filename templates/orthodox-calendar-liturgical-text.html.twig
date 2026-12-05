@@ -1,0 +1,289 @@
+{#
+/**
+ * @file
+ * Template for saint akathist and canon pages.
+ *
+ * Available variables:
+ * - text: { number, title, tone, label, plural_label, content_surface }
+ * - text_type: "akathist"|"canon"
+ * - saint: { id, name, url }
+ * - day: { year, month, day, title, weekday, new_style, old_style, url }
+ * - back_url: URL to the parent saint page.
+ * - icon_item: First saint icon item for metadata, or null.
+ * - icon_items: Prepared icon gallery items for the page sidebar.
+ * - sections: Normalized akathist sections.
+ * - odes: Normalized canon odes.
+ * - prayers: Optional concluding prayer HTML fragments.
+ * - repeat_ending: Optional akathist repeat ending data.
+ * - languages: Available language switcher items.
+ * - language_variants: Prepared content variants keyed by language.
+ * - active_language: Active language code.
+ */
+#}
+{% macro orthodox_cross() %}
+  <svg class="orthodox-cross-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 120" width="0.833em" height="1em" fill="currentColor" aria-hidden="true">
+    <rect x="45" y="4" width="10" height="113"/>
+    <polygon points="41,4 59,4 55,7 45,7"/>
+    <polygon points="41,117 59,117 55,114 45,114"/>
+    <rect x="32" y="17" width="36" height="8"/>
+    <polygon points="32,15 32,25 35,23.5 35,18.5"/>
+    <polygon points="68,15 68,25 65,23.5 65,18.5"/>
+    <rect x="18" y="42" width="64" height="8.5"/>
+    <polygon points="18,40 18,52 21,50.5 21,43.5"/>
+    <polygon points="82,40 82,52 79,50.5 79,43.5"/>
+    <g transform="rotate(25 50 86)">
+      <rect x="24" y="82" width="52" height="8.5"/>
+      <polygon points="24,80 24,92 27,90.5 27,83.5"/>
+      <polygon points="76,80 76,92 73,90.5 73,83.5"/>
+    </g>
+  </svg>
+{% endmacro %}
+{% from _self import orthodox_cross %}
+{% macro render_icon_gallery(items, gallery_id, label, fallback_name) %}
+  {% if items %}
+    {% set is_single = items|length == 1 %}
+    <div class="icon-gallery icon-gallery--hero{{ is_single ? ' icon-gallery--single' : '' }} js-orthodox-icon-gallery" role="region" aria-label="{{ label }}">
+      <div class="icon-gallery__track-shell">
+        {% if not is_single %}
+          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--left js-orthodox-icon-gallery-arrow-left" aria-label="{{ 'Scroll left'|t }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+        {% endif %}
+
+        <div class="icon-gallery__track-wrapper">
+          <div class="icon-gallery__track js-orthodox-icon-gallery-track">
+            {% for item in items %}
+              {% set card_name = item.accessible_name|default(item.icon_caption|default(item.name|default(fallback_name))) %}
+
+              <button
+                type="button"
+                class="icon-card icon-card--hero{{ is_single ? ' icon-card--single' : '' }} js-orthodox-icon-card"
+                data-gallery="{{ gallery_id }}"
+                data-viewer-src="{{ item.viewer_url }}"
+                data-title="{{ card_name }}"
+                data-tooltip="{{ card_name }}"
+                aria-label="{{ 'Open: @name'|t({'@name': card_name}) }}"
+              >
+                <span class="icon-card__image-wrap">
+                  <img src="{{ item.icon_url }}" alt="" loading="lazy" decoding="async">
+                </span>
+              </button>
+            {% endfor %}
+          </div>
+        </div>
+
+        {% if not is_single %}
+          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--right js-orthodox-icon-gallery-arrow-right" aria-label="{{ 'Scroll right'|t }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 6 15 12 9 18"/></svg>
+          </button>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+{% endmacro %}
+{% macro render_icon_viewer() %}
+  <div class="icon-viewer js-orthodox-icon-viewer" hidden role="dialog" aria-modal="true" aria-label="{{ 'Icon viewer'|t }}">
+    <button type="button" class="icon-viewer__close js-orthodox-icon-viewer-close" aria-label="{{ 'Close'|t }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+    <div class="icon-viewer__counter js-orthodox-icon-viewer-counter"></div>
+    <div class="icon-viewer__image-container js-orthodox-icon-viewer-backdrop">
+      <div class="icon-viewer__viewport js-orthodox-icon-viewer-viewport">
+        <div class="icon-viewer__track js-orthodox-icon-viewer-track">
+          <div class="icon-viewer__slide js-orthodox-icon-viewer-slide-prev" aria-hidden="true">
+            <img class="icon-viewer__image js-orthodox-icon-viewer-prev-image" alt="" loading="eager">
+          </div>
+          <div class="icon-viewer__slide js-orthodox-icon-viewer-slide-current">
+            <img class="icon-viewer__image js-orthodox-icon-viewer-image" alt="" loading="eager">
+          </div>
+          <div class="icon-viewer__slide js-orthodox-icon-viewer-slide-next" aria-hidden="true">
+            <img class="icon-viewer__image js-orthodox-icon-viewer-next-image" alt="" loading="eager">
+          </div>
+        </div>
+      </div>
+      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--left js-orthodox-icon-viewer-prev" aria-label="{{ 'Previous icon'|t }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--right js-orthodox-icon-viewer-next" aria-label="{{ 'Next icon'|t }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 6 15 12 9 18"/></svg>
+      </button>
+    </div>
+    <div class="icon-viewer__info">
+      <div class="icon-viewer__title js-orthodox-icon-viewer-title"></div>
+    </div>
+  </div>
+{% endmacro %}
+{% macro render_icon_tooltip() %}
+  <div class="icon-tooltip js-orthodox-icon-tooltip" role="tooltip" aria-hidden="true">
+    <div class="icon-tooltip__content"></div>
+    <span class="icon-tooltip__arrow" aria-hidden="true"></span>
+  </div>
+{% endmacro %}
+{% if attach_day_page_library %}
+  {{ attach_library('orthodox_calendar/day_page') }}
+{% endif %}
+
+{% set active_variant = language_variants[active_language]|default({}) %}
+{% set active_html_lang = active_variant.html_lang|default(active_language) %}
+
+<article class="orthodox-calendar-day-page orthodox-calendar-liturgical-text orthodox-calendar-liturgical-text--{{ text_type|clean_class }}" lang="{{ active_html_lang }}" data-orthodox-liturgical-active-language="{{ active_language }}" data-orthodox-liturgical-font-size="{{ active_font_size|default('1') }}" itemscope itemtype="https://schema.org/Article">
+  <div class="orthodox-calendar-day-page__decor" aria-hidden="true"></div>
+
+  <div class="orthodox-calendar-day-title orthodox-calendar-liturgical-text__title-block">
+    <div class="orthodox-calendar-day-title__text">{{ 'Orthodox Calendar'|t }}</div>
+    <svg class="orthodox-calendar-day-title__ornament" viewBox="0 0 500 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <line x1="0" y1="15" x2="190" y2="15" stroke="#B8860B" stroke-width="0.5" opacity="0.5" />
+      <line x1="310" y1="15" x2="500" y2="15" stroke="#B8860B" stroke-width="0.5" opacity="0.5" />
+      <g transform="translate(250, 15)" fill="#8B6914" opacity="0.6">
+        <circle r="10" fill="none" stroke="#8B6914" stroke-width="0.8" />
+        <line x1="0" y1="-7" x2="0" y2="7" stroke="#8B6914" stroke-width="1" />
+        <line x1="-5" y1="0" x2="5" y2="0" stroke="#8B6914" stroke-width="1" />
+        <path d="M0,-7 C5,-7 6,-4 4,-2" stroke="#8B6914" stroke-width="0.8" fill="none" />
+      </g>
+      <g transform="translate(200, 15)" fill="#B8860B" opacity="0.4">
+        <path d="M0,-4 L4,0 L0,4 L-4,0Z" />
+      </g>
+      <g transform="translate(300, 15)" fill="#B8860B" opacity="0.4">
+        <path d="M0,-4 L4,0 L0,4 L-4,0Z" />
+      </g>
+    </svg>
+  </div>
+
+  <header class="orthodox-calendar-liturgical-text__header">
+    <div class="orthodox-calendar-liturgical-text__toolbar">
+      <a class="orthodox-calendar-saint-page__back-link orthodox-calendar-liturgical-text__back-link" href="{{ back_url }}" rel="prev" target="_self" aria-label="{{ 'Back to @name'|t({'@name': saint.name}) }}">
+        <svg class="orthodox-calendar-saint-page__back-chevron" viewBox="0 0 16 16" aria-hidden="true"><polyline points="10 3 5 8 10 13" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="orthodox-calendar-saint-page__back-link-text orthodox-calendar-saint-page__back-link-text--desktop">{{ 'Back to the saint'|t }}</span>
+        <span class="orthodox-calendar-saint-page__back-link-text orthodox-calendar-saint-page__back-link-text--mobile">{{ 'Back'|t }}</span>
+      </a>
+
+      <div class="orthodox-calendar-liturgical-text__toolbar-controls">
+        <div class="orthodox-calendar-liturgical-text__font-size-switcher js-orthodox-liturgical-font-size-switcher" role="group" aria-label="{{ 'Font size'|t }}">
+          {% for font_size in ['1', '2', '3'] %}
+            <button class="orthodox-calendar-liturgical-text__font-size-button js-orthodox-liturgical-font-size-button{% if font_size == active_font_size|default('1') %} is-active{% endif %}" type="button" data-font-size="{{ font_size }}" aria-pressed="{{ font_size == active_font_size|default('1') ? 'true' : 'false' }}" aria-label="{{ 'Font size @size'|t({'@size': font_size}) }}">А</button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="orthodox-calendar-liturgical-text__reader-controls">
+        {% if languages|length > 1 %}
+          <div class="orthodox-calendar-liturgical-text__language-switcher js-orthodox-liturgical-language-switcher" role="group" aria-label="{{ 'Choose language'|t }}">
+            {% for language in languages %}
+              <button class="orthodox-calendar-liturgical-text__language-button js-orthodox-liturgical-language-button{% if language.active %} is-active{% endif %}" type="button" data-language="{{ language.code }}" aria-pressed="{{ language.active ? 'true' : 'false' }}" aria-label="{{ language.name }}">{{ language.label }}</button>
+              {% if not loop.last %}
+                <span class="orthodox-calendar-liturgical-text__control-separator orthodox-calendar-liturgical-text__language-separator" aria-hidden="true">|</span>
+              {% endif %}
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <p class="orthodox-calendar-liturgical-text__eyebrow js-orthodox-liturgical-language-label">{{ text.label }}</p>
+    <div class="orthodox-calendar-liturgical-text__section-divider" aria-hidden="true">
+      <span class="orthodox-calendar-liturgical-text__section-divider-line orthodox-calendar-liturgical-text__section-divider-line--left"></span>
+      <span class="orthodox-calendar-liturgical-text__section-divider-cross">{{ orthodox_cross() }}</span>
+      <span class="orthodox-calendar-liturgical-text__section-divider-line orthodox-calendar-liturgical-text__section-divider-line--right"></span>
+    </div>
+    <h1 class="orthodox-calendar-liturgical-text__title js-orthodox-liturgical-language-title" lang="{{ active_html_lang }}" itemprop="headline">{{ text.title }}</h1>
+    <meta class="js-orthodox-liturgical-language-meta" itemprop="inLanguage" content="{{ active_language }}">
+    {% if icon_item %}
+      <meta itemprop="image" content="{{ icon_item.viewer_url|default(icon_item.icon_url) }}">
+    {% endif %}
+
+    <div class="orthodox-calendar-liturgical-text__saint">
+      <a href="{{ saint.url }}" target="_self">{{ saint.name }}</a>
+      {% if day.new_style %}
+        <span>{{ day.new_style }} {{ day.year }}</span>
+      {% endif %}
+    </div>
+
+    {% if text.tone %}
+      <div class="orthodox-calendar-liturgical-text__tone js-orthodox-liturgical-language-tone">{{ 'Tone @tone'|t({'@tone': text.tone}, {'context': 'Liturgical text'}) }}</div>
+    {% else %}
+      <div class="orthodox-calendar-liturgical-text__tone js-orthodox-liturgical-language-tone" hidden></div>
+    {% endif %}
+
+    {% if icon_items %}
+      <div class="orthodox-calendar-liturgical-text__icons">
+        {{ _self.render_icon_gallery(icon_items, 'saint-liturgical-text-detail', 'Saint’s icon gallery'|t, saint.name) }}
+      </div>
+    {% endif %}
+  </header>
+
+  <div class="orthodox-calendar-liturgical-text__layout">
+    <div class="orthodox-calendar-liturgical-text__body" itemprop="articleBody">
+      {% for language_code, variant in language_variants %}
+        {% set variant_tone_label = variant.text.tone ? 'Tone @tone'|t({'@tone': variant.text.tone}, {'context': 'Liturgical text'}) : '' %}
+        <div class="orthodox-calendar-liturgical-text__language-panel js-orthodox-liturgical-language-panel" data-language="{{ language_code }}" data-title="{{ variant.text.title }}" data-label="{{ variant.text.label }}" data-tone-label="{{ variant_tone_label }}" lang="{{ variant.html_lang|default(language_code) }}"{% if language_code != active_language %} hidden{% endif %}>
+          {% if variant.toc.items %}
+            {% set toc_title_id = 'orthodox-calendar-liturgical-' ~ language_code ~ '-toc-title' %}
+            <nav class="orthodox-calendar-liturgical-text__toc" aria-labelledby="{{ toc_title_id }}">
+              <h2 class="orthodox-calendar-liturgical-text__toc-title" id="{{ toc_title_id }}">{{ variant.toc.label }}</h2>
+              <div class="orthodox-calendar-liturgical-text__toc-list">
+                {% for item in variant.toc.items %}
+                  <span class="orthodox-calendar-liturgical-text__toc-item">
+                    <a class="orthodox-calendar-liturgical-text__toc-link" href="#{{ item.id }}">{{ item.label }}</a>
+                  </span>
+                {% endfor %}
+              </div>
+            </nav>
+          {% endif %}
+
+          {% if text_type == 'akathist' %}
+            {% for section in variant.sections %}
+              <section class="orthodox-calendar-liturgical-text__section orthodox-calendar-liturgical-text__section--{{ section.type|clean_class }}" id="{{ section.id }}">
+                <h2 class="orthodox-calendar-liturgical-text__section-title">{{ section.label }}</h2>
+                <div class="orthodox-calendar-liturgical-text__section-body">{{ section.html|raw }}</div>
+              </section>
+            {% endfor %}
+
+            {% if variant.repeat_ending %}
+              <section class="orthodox-calendar-liturgical-text__section orthodox-calendar-liturgical-text__section--repeat" id="{{ variant.repeat_ending.id }}">
+                <h2 class="orthodox-calendar-liturgical-text__section-title">{{ variant.repeat_ending.label }}</h2>
+                <p class="orthodox-calendar-liturgical-text__repeat-rubric">{{ variant.repeat_ending.instruction }}</p>
+                {% for section in variant.repeat_ending.sections %}
+                  <div class="orthodox-calendar-liturgical-text__repeat-section orthodox-calendar-liturgical-text__repeat-section--{{ section.type|clean_class }}">
+                    <h3 class="orthodox-calendar-liturgical-text__section-title orthodox-calendar-liturgical-text__repeat-title">{{ section.label }}</h3>
+                    <div class="orthodox-calendar-liturgical-text__section-body">{{ section.html|raw }}</div>
+                  </div>
+                {% endfor %}
+              </section>
+            {% endif %}
+          {% else %}
+            {% for ode in variant.odes %}
+              <section class="orthodox-calendar-liturgical-text__section orthodox-calendar-liturgical-text__section--ode" id="{{ ode.id }}">
+                <h2 class="orthodox-calendar-liturgical-text__section-title">{{ ode.label }}</h2>
+                {% for item in ode.items %}
+                  <div class="orthodox-calendar-liturgical-text__canon-item orthodox-calendar-liturgical-text__canon-item--{{ item.role|clean_class }}">
+                    {% if item.label %}
+                      <h3 class="orthodox-calendar-liturgical-text__canon-role">{{ item.label }}</h3>
+                    {% endif %}
+                    <div class="orthodox-calendar-liturgical-text__section-body">{{ item.html|raw }}</div>
+                  </div>
+                {% endfor %}
+              </section>
+            {% endfor %}
+          {% endif %}
+
+          {% if variant.prayers %}
+            <section class="orthodox-calendar-liturgical-text__section orthodox-calendar-liturgical-text__section--prayers" id="{{ variant.prayers_section.id }}">
+              <h2 class="orthodox-calendar-liturgical-text__section-title">{{ variant.prayers_section.label }}</h2>
+              {% for prayer in variant.prayers %}
+                <div class="orthodox-calendar-liturgical-text__section-body">{{ prayer|raw }}</div>
+              {% endfor %}
+            </section>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if icon_items %}
+    {{ _self.render_icon_viewer() }}
+    {{ _self.render_icon_tooltip() }}
+  {% endif %}
+</article>

@@ -1,0 +1,16 @@
+orthodox_calendar_algolia.settings:
+  type: config_object
+  label: "Orthodox Calendar Algolia Settings"
+  mapping:
+    enabled:
+      type: boolean
+      label: "Enable Algolia sync"
+    cron_page_limit:
+      type: integer
+      label: "Cron page processing limit"
+    chunk_char_limit:
+      type: integer
+      label: "Chunk character limit"
+    saint_indexing_enabled:
+      type: boolean
+      label: "Enable saint page indexing"

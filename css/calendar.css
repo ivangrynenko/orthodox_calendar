@@ -1,0 +1,735 @@
+/**
+ * @file
+ * Orthodox Calendar block styles - Inheriting website styles.
+ */
+
+:root {
+  --orthodox-calendar-bg: #ffffff;
+  --orthodox-calendar-border: rgba(139, 105, 20, 0.16);
+  --orthodox-calendar-border-gold: #b8860b;
+  --orthodox-calendar-text-primary: #2c1810;
+  --orthodox-calendar-text-secondary: #5c3d2e;
+  --orthodox-calendar-text-muted: #8a7a68;
+  --orthodox-calendar-weekend: #c41e3a;
+  --orthodox-calendar-holiday: #c41e3a;
+  --orthodox-calendar-fasting: rgba(196, 30, 58, 0.08);
+  --orthodox-calendar-fasting-border: rgba(196, 30, 58, 0.35);
+  --orthodox-calendar-solid-week: #fff9c4;
+  --orthodox-calendar-solid-week-border: #e4c84d;
+  --orthodox-calendar-today: #0066bf;
+  --orthodox-calendar-today-border: #0055a0;
+  --orthodox-calendar-today-day: #d4a843;
+  --orthodox-calendar-today-day-border: #b8860b;
+  --orthodox-calendar-gold-light: #f5e6b8;
+  --orthodox-calendar-gold-dark: #8b6914;
+  /* Neutral defaults; themes set their own fonts on :root or .orthodox-calendar. */
+  --orthodox-calendar-font-serif: Georgia, "Times New Roman", serif;
+  --orthodox-calendar-font-headings: Georgia, "Times New Roman", serif;
+}
+
+.orthodox-calendar {
+  background-color: var(--orthodox-calendar-bg);
+  width: 100%;
+  max-width: 20rem;
+  padding: 1.25rem;
+  border: 1px solid var(--orthodox-calendar-border);
+  border-radius: 0.5rem;
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.06),
+    0 0 0 1px rgba(139, 105, 20, 0.08);
+  font-family: var(--orthodox-calendar-font-serif);
+  color: var(--orthodox-calendar-text-primary);
+  line-height: 1.5;
+}
+
+.orthodox-calendar__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-bottom: 1.25rem;
+}
+
+.orthodox-calendar__header-main {
+  display: grid;
+  grid-template-columns: min-content 1fr min-content;
+  align-items: center;
+  column-gap: 0.5rem;
+}
+
+.orthodox-calendar__title {
+  grid-column: 2;
+  justify-self: center;
+}
+
+.orthodox-calendar__btn.js-prev-month {
+  grid-column: 1;
+}
+
+.orthodox-calendar__btn.js-next-month {
+  grid-column: 3;
+  justify-self: end;
+}
+
+/* Defensive desktop/sidebar override: keep month nav controls split left/right. */
+.path-orthodox-calendar .layout-sidebar .orthodox-calendar__header-main {
+  display: grid !important;
+  grid-template-columns: min-content 1fr min-content !important;
+  align-items: center !important;
+}
+
+.path-orthodox-calendar .layout-sidebar .orthodox-calendar__btn.js-prev-month {
+  grid-column: 1 !important;
+  justify-self: start !important;
+}
+
+.path-orthodox-calendar .layout-sidebar .orthodox-calendar__btn.js-next-month {
+  grid-column: 3 !important;
+  justify-self: end !important;
+}
+
+.orthodox-calendar__header-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.orthodox-calendar__header-actions--below-grid {
+  margin-top: 0.75rem;
+}
+
+.orthodox-calendar__meta {
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(139, 105, 20, 0.12);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.75rem;
+}
+
+.orthodox-calendar__meta .orthodox-calendar__legend {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+}
+
+.orthodox-calendar__meta-actions {
+  display: flex;
+  align-items: flex-end;
+}
+
+.orthodox-calendar__meta .orthodox-calendar__header-actions--below-grid {
+  margin-top: 0;
+}
+
+.orthodox-calendar__related-links {
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(139, 105, 20, 0.12);
+}
+
+.orthodox-calendar__related-links ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.orthodox-calendar__title {
+  font-family: var(--orthodox-calendar-font-headings);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--orthodox-calendar-text-primary);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.orthodox-calendar__btn {
+  font-family: var(--orthodox-calendar-font-serif);
+  width: 1.75rem;
+  height: 1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  background-color: transparent;
+  border: 1px solid var(--orthodox-calendar-today-day);
+  border-radius: 50%;
+  padding: 0;
+  color: var(--orthodox-calendar-gold-dark);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 0.85rem;
+}
+
+.orthodox-calendar__btn[data-tooltip] {
+  position: relative;
+}
+
+.orthodox-calendar__btn[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.5rem);
+  transform: translateX(-50%);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--orthodox-calendar-border-gold);
+  border-radius: 0.5rem;
+  background-color: #ffffff;
+  color: var(--orthodox-calendar-text-primary);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+  z-index: 30;
+}
+
+.orthodox-calendar__btn[data-tooltip]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.1875rem);
+  width: 0.5rem;
+  height: 0.5rem;
+  background-color: #ffffff;
+  border-left: 1px solid var(--orthodox-calendar-border-gold);
+  border-top: 1px solid var(--orthodox-calendar-border-gold);
+  transform: translateX(-50%) rotate(45deg);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+  z-index: 29;
+}
+
+.orthodox-calendar__btn:hover {
+  background-color: var(--orthodox-calendar-today-day);
+  color: #ffffff;
+  text-decoration: none;
+  box-shadow: 0 2px 8px rgba(212, 168, 67, 0.35);
+}
+
+.orthodox-calendar__btn[data-tooltip]:hover::after,
+.orthodox-calendar__btn[data-tooltip]:hover::before,
+.orthodox-calendar__btn[data-tooltip]:focus-visible::after,
+.orthodox-calendar__btn[data-tooltip]:focus-visible::before {
+  opacity: 1;
+  visibility: visible;
+}
+
+.orthodox-calendar__today-btn {
+  font-family: var(--orthodox-calendar-font-serif);
+  min-height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  background-color: transparent;
+  border: 1px solid var(--orthodox-calendar-today-day);
+  border-radius: 9999px;
+  padding: 0.25rem 0.5625rem;
+  color: var(--orthodox-calendar-gold-dark);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 0.75rem;
+  line-height: 1;
+  font-weight: 500;
+  position: relative;
+}
+
+.orthodox-calendar__today-btn:hover {
+  background-color: var(--orthodox-calendar-today-day);
+  color: #ffffff;
+  text-decoration: none;
+  box-shadow: 0 2px 8px rgba(212, 168, 67, 0.35);
+}
+
+.orthodox-calendar__today-btn:focus-visible {
+  outline: 2px solid var(--orthodox-calendar-today);
+  outline-offset: 2px;
+}
+
+.orthodox-calendar__today-btn::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.25rem;
+  background-color: #2d2a26;
+  color: #fff;
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+  z-index: 30;
+}
+
+.orthodox-calendar__today-btn::before {
+  content: "";
+  position: absolute;
+  right: 0.75rem;
+  bottom: calc(100% + 0.1875rem);
+  width: 0.5rem;
+  height: 0.5rem;
+  background-color: #2d2a26;
+  transform: rotate(45deg);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+  z-index: 29;
+}
+
+.orthodox-calendar__today-btn:hover::after,
+.orthodox-calendar__today-btn:hover::before,
+.orthodox-calendar__today-btn:focus-visible::after,
+.orthodox-calendar__today-btn:focus-visible::before {
+  opacity: 1;
+  visibility: visible;
+}
+
+.orthodox-calendar__today-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+.orthodox-calendar__today-label {
+  white-space: nowrap;
+}
+
+.orthodox-calendar__today-btn:disabled,
+.orthodox-calendar__today-btn--disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.orthodox-calendar__today-btn:disabled:hover,
+.orthodox-calendar__today-btn--disabled:hover {
+  background-color: transparent;
+  color: var(--orthodox-calendar-gold-dark);
+}
+
+.orthodox-calendar__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.125rem;
+  text-align: center;
+}
+
+.orthodox-calendar__day-name {
+  text-align: center;
+  padding: 0.25rem 0 0.5rem;
+  font-weight: 600;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  color: var(--orthodox-calendar-text-secondary);
+  text-transform: uppercase;
+}
+
+.orthodox-calendar__day-name--weekend {
+  color: var(--orthodox-calendar-weekend);
+}
+
+.orthodox-calendar__day {
+  background-color: transparent;
+  width: 2rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  transition: all 0.2s;
+  font-size: 0.9rem;
+  font-weight: 400;
+  text-decoration: none;
+  color: var(--orthodox-calendar-text-primary);
+  margin: 0 auto;
+}
+
+.orthodox-calendar .orthodox-calendar__day,
+.orthodox-calendar .orthodox-calendar__day:visited,
+.orthodox-calendar .orthodox-calendar__day:active {
+  color: var(--orthodox-calendar-text-primary);
+  text-decoration: none;
+}
+
+.orthodox-calendar .orthodox-calendar__day:hover {
+  background-color: var(--orthodox-calendar-gold-light);
+  border-color: transparent;
+  color: var(--orthodox-calendar-text-primary);
+  text-decoration: none;
+}
+
+.orthodox-calendar__day:focus-visible {
+  outline: 2px solid var(--orthodox-calendar-today);
+  outline-offset: 2px;
+}
+
+.orthodox-calendar__day--adjacent {
+  cursor: pointer;
+  color: var(--orthodox-calendar-text-primary);
+  pointer-events: auto;
+  opacity: 1;
+}
+
+.orthodox-calendar .orthodox-calendar__day--disabled,
+.orthodox-calendar .orthodox-calendar__day--disabled:hover {
+  background-color: transparent;
+  border-color: transparent;
+  cursor: default;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.orthodox-calendar__grid .orthodox-calendar__day--sunday:not(.orthodox-calendar__day--today) {
+  color: var(--orthodox-calendar-weekend);
+}
+
+.orthodox-calendar__day--active {
+  background-color: rgba(245, 230, 184, 0.6);
+  border-color: var(--orthodox-calendar-today-day);
+  color: var(--orthodox-calendar-text-primary);
+  font-weight: 600;
+}
+
+.orthodox-calendar__day--holiday:not(.orthodox-calendar__day--active):not(.orthodox-calendar__day--today) {
+  border-color: var(--orthodox-calendar-holiday);
+  border-width: 1.5px;
+  font-weight: 600;
+}
+
+.orthodox-calendar__day--holiday.orthodox-calendar__day--active:not(.orthodox-calendar__day--today) {
+  border-color: var(--orthodox-calendar-holiday);
+  color: var(--orthodox-calendar-holiday);
+}
+
+.orthodox-calendar__day--fasting {
+  background-color: var(--orthodox-calendar-fasting);
+  border-color: var(--orthodox-calendar-fasting-border);
+}
+
+.orthodox-calendar__day--fasting:hover {
+  background-color: rgba(196, 30, 58, 0.14);
+}
+
+.orthodox-calendar__day--solid-week {
+  background-color: var(--orthodox-calendar-solid-week);
+  border-color: var(--orthodox-calendar-solid-week-border);
+}
+
+.orthodox-calendar__day--solid-week:hover {
+  background-color: #fff59d;
+}
+
+.orthodox-calendar__day--memorial:not(.orthodox-calendar__day--today) {
+  border-style: dashed;
+  border-color: var(--orthodox-calendar-border-gold);
+}
+
+/* Today highlight must override other backgrounds */
+.orthodox-calendar__day--today {
+  background-color: var(--orthodox-calendar-today-day);
+  border-color: var(--orthodox-calendar-today-day-border);
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(212, 168, 67, 0.4);
+}
+
+.orthodox-calendar .orthodox-calendar__day--today,
+.orthodox-calendar .orthodox-calendar__day--today:visited,
+.orthodox-calendar .orthodox-calendar__day--today:hover,
+.orthodox-calendar .orthodox-calendar__day--today:focus {
+  background-color: var(--orthodox-calendar-today-day);
+  border-color: var(--orthodox-calendar-today-day-border);
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.orthodox-calendar__legend {
+  margin: 1.25rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid rgba(139, 105, 20, 0.12);
+  list-style: none;
+  margin-left: 0;
+  padding-left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.orthodox-calendar__legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  background-image: none !important;
+  padding-left: 0 !important;
+}
+
+.orthodox-calendar__legend-item::before,
+.orthodox-calendar__legend-item::marker {
+  content: none !important;
+  display: none !important;
+  background: none !important;
+}
+
+.orthodox-calendar__legend-swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.orthodox-calendar__legend-swatch--today {
+  background-color: var(--orthodox-calendar-today-day);
+  border: 1px solid var(--orthodox-calendar-today-day-border);
+}
+
+.orthodox-calendar__legend-swatch--fasting {
+  background-color: var(--orthodox-calendar-fasting);
+  border: 1px solid var(--orthodox-calendar-fasting-border);
+}
+
+.orthodox-calendar__legend-swatch--holiday {
+  border: 1.5px solid var(--orthodox-calendar-holiday);
+  background-color: transparent;
+}
+
+.orthodox-calendar__legend-swatch--memorial {
+  border: 2px dashed var(--orthodox-calendar-border-gold);
+  background-color: transparent;
+}
+
+.orthodox-calendar__legend-label {
+  font-size: 0.8125rem;
+  color: var(--orthodox-calendar-text-secondary);
+  white-space: nowrap;
+}
+
+.orthodox-calendar__webmaster-link {
+  margin-top: 0;
+  text-align: right;
+  line-height: 1.2;
+}
+
+.orthodox-calendar__webmaster-link-anchor {
+  font-size: 0.625rem;
+  color: var(--orthodox-calendar-text-muted);
+  text-decoration: underline;
+}
+
+.orthodox-calendar__webmaster-link-anchor:hover,
+.orthodox-calendar__webmaster-link-anchor:focus {
+  color: var(--orthodox-calendar-text-secondary);
+}
+
+.orthodox-calendar__tooltip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  max-width: 17.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--orthodox-calendar-border-gold);
+  border-radius: 0.5rem;
+  background-color: #ffffff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  transform: translateY(0.25rem);
+  transition: opacity 0.15s ease-out, transform 0.15s ease-out;
+  pointer-events: none;
+  z-index: 1000;
+}
+
+.orthodox-calendar__tooltip.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.orthodox-calendar__tooltip-date {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--orthodox-calendar-text-primary);
+}
+
+.orthodox-calendar__tooltip-julian {
+  font-weight: 400;
+  color: var(--orthodox-calendar-text-secondary);
+  margin-left: 0.25rem;
+}
+
+.orthodox-calendar__tooltip-holiday {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--orthodox-calendar-holiday);
+  line-height: 1.4;
+}
+
+.orthodox-calendar__tooltip-week {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #4a0e1c;
+  line-height: 1.4;
+}
+
+.orthodox-calendar__tooltip-fasting {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: #6b5b95;
+}
+
+.orthodox-calendar__tooltip-warning {
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--orthodox-calendar-holiday);
+}
+
+.orthodox-calendar__tooltip-arrow {
+  position: absolute;
+  left: 50%;
+  bottom: -0.5rem;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 0.5rem solid transparent;
+  border-right: 0.5rem solid transparent;
+  border-top: 0.5rem solid #ffffff;
+}
+
+.orthodox-calendar__tooltip.is-below .orthodox-calendar__tooltip-arrow {
+  bottom: auto;
+  top: -0.5rem;
+  border-top: 0;
+  border-bottom: 0.5rem solid #ffffff;
+}
+
+@media (max-width: 48rem) {
+  .orthodox-calendar {
+    max-width: 100%;
+    padding: 1rem;
+  }
+}
+
+@media (max-width: 991px) {
+  .path-orthodox-calendar .au-main .container > .row {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .path-orthodox-calendar .layout-sidebar {
+    display: block;
+    order: 2;
+    margin-top: 1.5rem;
+    margin-bottom: 0;
+    float: none !important;
+    position: static !important;
+    left: auto !important;
+    right: auto !important;
+    width: 100% !important;
+    clear: both !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  .path-orthodox-calendar .main-content.has-sidebar {
+    order: 1;
+    width: 100% !important;
+    float: none !important;
+    position: static !important;
+    left: auto !important;
+    right: auto !important;
+    clear: both !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  .path-orthodox-calendar.orthodox-calendar-day-has-sticky-sidebar .layout-sidebar .region-sidebar {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .path-orthodox-calendar.orthodox-calendar-day-has-sticky-sidebar .orthodox-calendar-day-theotokos-panel {
+    order: -2;
+    margin-top: 0;
+    margin-bottom: 1rem;
+  }
+
+  .path-orthodox-calendar.orthodox-calendar-day-has-sticky-sidebar .block-orthodox-calendar-block {
+    order: -1;
+  }
+}
+
+@media (min-width: 992px) {
+  .path-orthodox-calendar .layout-sidebar {
+    margin-top: 1rem !important;
+    position: static;
+    align-self: flex-start;
+    z-index: 10;
+  }
+
+  .path-orthodox-calendar.orthodox-calendar-day-has-sticky-sidebar .au-main .container > .row.orthodox-calendar-day-sticky-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+    align-items: stretch;
+  }
+
+  .path-orthodox-calendar.orthodox-calendar-day-has-sticky-sidebar .main-content.has-sidebar {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    width: auto !important;
+    float: none !important;
+    position: static !important;
+    left: auto !important;
+    right: auto !important;
+    clear: none !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  .path-orthodox-calendar.orthodox-calendar-day-has-sticky-sidebar .layout-sidebar {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: stretch;
+    display: block;
+    height: 100%;
+    width: auto !important;
+    float: none !important;
+    position: static !important;
+    left: auto !important;
+    right: auto !important;
+    clear: none !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  .path-orthodox-calendar.orthodox-calendar-day-has-sticky-sidebar .layout-sidebar .region-sidebar {
+    height: 100%;
+    background-color: transparent;
+  }
+
+  .path-orthodox-calendar.orthodox-calendar-day-has-sticky-sidebar .block-orthodox-calendar-block {
+    position: static;
+  }
+}
+
+@media (max-width: 575px) {
+  .path-orthodox-calendar .layout-sidebar {
+    padding: 0 0.75rem;
+  }
+
+  .path-orthodox-calendar .layout-sidebar .orthodox-calendar {
+    margin-bottom: 1.5rem;
+  }
+}

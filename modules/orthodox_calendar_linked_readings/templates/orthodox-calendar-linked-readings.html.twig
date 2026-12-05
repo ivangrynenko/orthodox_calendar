@@ -1,0 +1,29 @@
+{#
+/**
+ * @file
+ * Displays reading links matched to Orthodox Calendar IDs.
+ */
+#}
+{% if groups %}
+  <section class="orthodox-calendar-linked-readings" aria-labelledby="orthodox-calendar-linked-readings-title">
+    <h2 id="orthodox-calendar-linked-readings-title">{{ title }}</h2>
+    {% if groups|length > 1 %}
+      {% for group in groups %}
+        <div class="orthodox-calendar-linked-readings__group">
+          {% if group.label %}<h3>{{ group.label }}</h3>{% endif %}
+          <ul>
+            {% for item in group.items %}
+              <li><a href="{{ item.url }}">{{ item.title }}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endfor %}
+    {% else %}
+      <ul>
+        {% for item in groups|first.items %}
+          <li><a href="{{ item.url }}">{{ item.title }}</a></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+{% endif %}

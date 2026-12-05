@@ -1,0 +1,8 @@
+name: "Orthodox Calendar Linked Readings"
+type: module
+description: "Lists published site content tagged with Orthodox Calendar IDs on day and saint pages, and exposes it at /api/orthodox-calendar/readings."
+core_version_requirement: ^11.4
+package: "Custom"
+dependencies:
+  - drupal:node
+  - orthodox_calendar:orthodox_calendar

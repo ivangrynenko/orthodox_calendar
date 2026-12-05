@@ -1,0 +1,15 @@
+services:
+  orthodox_calendar_linked_readings.calendar_item_id_collector:
+    class: Drupal\orthodox_calendar_linked_readings\Service\CalendarItemIdCollector
+
+  orthodox_calendar_linked_readings.repository:
+    class: Drupal\orthodox_calendar_linked_readings\Service\LinkedReadingRepository
+    arguments:
+      - '@entity_type.manager'
+
+  orthodox_calendar_linked_readings.context_builder:
+    class: Drupal\orthodox_calendar_linked_readings\Service\LinkedReadingContextBuilder
+    arguments:
+      - '@orthodox_calendar_linked_readings.calendar_item_id_collector'
+      - '@orthodox_calendar_linked_readings.repository'
+      - '@logger.channel.orthodox_calendar'

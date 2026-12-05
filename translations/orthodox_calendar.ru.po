@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Orthodox Calendar\n"
+"PO-Revision-Date: 2026-07-24 00:00+1000\n"
+"Last-Translator: Orthodox Ierey maintainers\n"
+"Language-Team: Russian\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Today in the Orthodox calendar"
+msgstr "Сегодня в православном календаре"
+
+msgid "Today"
+msgstr "Сегодня"
+
+msgid "Old style: @date"
+msgstr "По старому стилю: @date"
+
+msgid "Open the full Orthodox calendar"
+msgstr "Открыть православный календарь"
+
+msgid "Icons commemorated today"
+msgstr "Иконы, почитаемые сегодня"
+
+msgid "Scroll left"
+msgstr "Прокрутить влево"
+
+msgid "Icon"
+msgstr "Икона"
+
+msgid "Open: @name"
+msgstr "Открыть: @name"
+
+msgid "Scroll right"
+msgstr "Прокрутить вправо"
+
+msgid "Icon viewer"
+msgstr "Просмотр иконы"
+
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "Previous icon"
+msgstr "Предыдущая икона"
+
+msgid "Next icon"
+msgstr "Следующая икона"
+
+msgid "Orthodox Calendar"
+msgstr "Православный календарь"
+
+msgid "Saints and icons of the day"
+msgstr "Святые и иконы дня"
+
+msgid "More commemorations today: @count"
+msgstr "Ещё @count памятей сегодня"
+
+msgid "Yesterday"
+msgstr "Вчера"
+
+msgid "Yesterday, @date"
+msgstr "Вчера, @date"
+
+msgid "Old style"
+msgstr "Старый стиль"
+
+msgid "Tomorrow"
+msgstr "Завтра"
+
+msgid "Tomorrow, @date"
+msgstr "Завтра, @date"
+
+msgid "Feast icons of the day"
+msgstr "Праздничные иконы дня"
+
+msgid "Feast icon gallery"
+msgstr "Галерея праздничных икон"
+
+msgid "Tone @tone"
+msgstr "Глас @tone-й"
+
+msgid "Weddings are not celebrated"
+msgstr "Браковенчание не совершается"
+
+msgid "Fast of the day"
+msgstr "Пост дня"
+
+msgid "Fast and meal"
+msgstr "Пост и трапеза"
+
+msgid "Saints of the day"
+msgstr "Святые дня"
+
+msgid "New Martyrs and Confessors of the Russian Church"
+msgstr "Новомученики и исповедники Церкви Российской"
+
+msgid "Icons of the Mother of God"
+msgstr "Иконы Богородицы"
+
+msgid "Gallery of icons of the Mother of God"
+msgstr "Галерея икон Богородицы"
+
+msgid "Icons of the saints of the day"
+msgstr "Иконы святых дня"
+
+msgid "Icon gallery of the day"
+msgstr "Галерея икон дня"
+
+msgid "Saints · Feasts · Fasting"
+msgstr "Святые · Праздники · Пост"
+
+msgid "The complete calendar is embedded on this site. Choose a day in the month, then open a saint’s commemoration, life, hymnography, akathist, or canon when available."
+msgstr "Полный календарь встроен в сайт: выберите день в месяце, затем откройте память святого, житие, гимнографию, акафист или канон, если они доступны."
+
+msgid "Go to the selected day"
+msgstr "Перейти к выбранному дню"
+
+msgid "Choose a calendar day"
+msgstr "Выберите день календаря"
+
+msgid "Orthodox Calendar Settings"
+msgstr "Настройки православного календаря"
+
+msgid "Go to: @name"
+msgstr "Перейти к: @name"
+
+msgid "Back to @date"
+msgstr "Назад к @date"
+
+msgid "Akathists and canons"
+msgstr "Акафисты и каноны"
+
+msgid "Saint’s icon gallery"
+msgstr "Галерея икон святого"
+
+msgid "Go to today"
+msgstr "Перейти к сегодняшнему дню"
+
+msgid "JavaScript is required for the automatic redirect."
+msgstr "Для автоматического перехода нужен JavaScript."
+
+msgid "old style — @date"
+msgstr "старый стиль — @date"
+
+msgid "Troparia"
+msgstr "Тропари"
+
+msgid "Kontakia"
+msgstr "Кондаки"
+
+msgid "Prayers"
+msgstr "Молитвы"
+
+msgid "Magnification"
+msgstr "Величание"
+
+msgid "Prayer @number"
+msgstr "Молитва @number-я"
+
+msgid "Contents"
+msgstr "Содержание"
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Saint navigation"
+msgstr "Навигация по святым"
+
+msgid "Day of commemoration:"
+msgstr "День памяти:"
+
+msgid "Saint’s hymnography"
+msgstr "Гимнография святого"
+
+msgid "Font size"
+msgstr "Размер шрифта"
+
+msgid "Font size @size"
+msgstr "Размер шрифта @size"
+
+msgid "Back to the saint"
+msgstr "Назад к святому"
+
+msgid "Back to @name"
+msgstr "Назад к @name"
+
+msgid "Choose language"
+msgstr "Выбор языка"
+
+msgctxt "Liturgical text"
+msgid "Tone @tone"
+msgstr "Глас @tone"
+
+msgid "Life"
+msgstr "Житие"
+
+msgid "Short Life"
+msgstr "Краткое житие"
+
+msgid "Full Life"
+msgstr "Полное житие"
+
+msgid "History"
+msgstr "История"
+
+msgid "History of the icon"
+msgstr "История иконы"
+
+msgid "History of the feast"
+msgstr "История праздника"
+
+msgid "Brief History"
+msgstr "Краткая история"
+
+msgid "Detailed History"
+msgstr "Подробная история"
+
+msgid "Reading for this day"
+msgstr "Чтение на этот день"
+
+msgid "Reading about the saint"
+msgstr "Чтение о святом"
+
+msgid "Reading about the feast"
+msgstr "Чтение о празднике"
+
+msgid "Display"
+msgstr "Отображение"
+
+msgid "Show the month calendar inside the day page"
+msgstr "Показывать календарь месяца на странице дня"

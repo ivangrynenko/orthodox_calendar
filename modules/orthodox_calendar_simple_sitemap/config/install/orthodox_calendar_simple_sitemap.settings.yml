@@ -1,0 +1,4 @@
+weekly_regeneration_enabled: true
+weekly_regeneration_day: saturday
+weekly_regeneration_hour: 23
+weekly_regeneration_window_hours: 8
