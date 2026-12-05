@@ -1,12 +1,12 @@
 {
-    "name": "truecms/orthodox_calendar",
+    "name": "ivangrynenko/orthodox_calendar",
     "type": "drupal-module",
     "description": "Drupal integration for the Orthodox calendar API: day and saint pages, month calendar block, icon sync and liturgical texts.",
     "license": "GPL-2.0-or-later",
-    "homepage": "https://github.com/truecms/drupal-orthodox-calendar",
+    "homepage": "https://github.com/ivangrynenko/orthodox_calendar",
     "support": {
-        "issues": "https://github.com/truecms/drupal-orthodox-calendar/issues",
-        "source": "https://github.com/truecms/drupal-orthodox-calendar"
+        "issues": "https://github.com/ivangrynenko/orthodox_calendar/issues",
+        "source": "https://github.com/ivangrynenko/orthodox_calendar"
     },
     "require": {
         "php": ">=8.3",
