@@ -1,7 +1,7 @@
 # Migrating orthodox-iyerey to the shared module
 
 The site currently ships its own copy at `web/modules/custom/orthodox_calendar`.
-These steps replace it with the `truecms/orthodox_calendar` package. The site
+These steps replace it with the `ivangrynenko/orthodox_calendar` package. The site
 code that the shared module no longer carries moves to the
 `orthodoxiyerey_marian` theme.
 
@@ -35,20 +35,20 @@ path keeps the module at the same path, so nothing else needs to move:
 
 ```json
 "repositories": [
-    {"type": "vcs", "url": "git@github.com:truecms/drupal-orthodox-calendar.git"}
+    {"type": "vcs", "url": "https://github.com/ivangrynenko/orthodox_calendar.git"}
 ],
 "extra": {
     "installer-paths": {
-        "web/modules/custom/{$name}": ["truecms/orthodox_calendar"]
+        "web/modules/custom/{$name}": ["ivangrynenko/orthodox_calendar"]
     }
 }
 ```
 
-Put the `truecms/orthodox_calendar` entry before the generic
+Put the `ivangrynenko/orthodox_calendar` entry before the generic
 `type:drupal-module` entry. Then run:
 
 ```bash
-ahoy composer require truecms/orthodox_calendar:^1.0
+ahoy composer require ivangrynenko/orthodox_calendar:^1.0
 ```
 
 Also exclude `web/modules/custom/orthodox_calendar` in `.gitignore`.

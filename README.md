@@ -32,15 +32,15 @@ it before enabling the submodule (see `suggest` in `composer.json`).
 
 ## Installation
 
-The repository is private. Add it as a VCS repository in the site's
-`composer.json`:
+The package is not on Packagist. Add the public GitHub repository as a VCS
+repository in the site's `composer.json`:
 
 ```json
 "repositories": [
-    {"type": "vcs", "url": "git@github.com:truecms/drupal-orthodox-calendar.git"}
+    {"type": "vcs", "url": "https://github.com/ivangrynenko/orthodox_calendar.git"}
 ],
 "require": {
-    "truecms/orthodox_calendar": "^1.0"
+    "ivangrynenko/orthodox_calendar": "^1.0"
 }
 ```
 
@@ -54,26 +54,19 @@ before the generic entries:
 ```json
 "extra": {
     "installer-paths": {
-        "web/modules/custom/{$name}": ["truecms/orthodox_calendar"],
+        "web/modules/custom/{$name}": ["ivangrynenko/orthodox_calendar"],
         "web/modules/contrib/{$name}": ["type:drupal-module"]
     }
 }
 ```
 
-Then run `composer update truecms/orthodox_calendar`, `drush en
+Then run `composer update ivangrynenko/orthodox_calendar`, `drush en
 orthodox_calendar` (plus any submodules) and `drush cr`.
 
-### Authentication for CI and builds
+### Authentication
 
-- Locally, Composer uses your SSH key for `git@github.com:` URLs.
-- In GitHub Actions, create a fine-grained, read-only token (Contents: read on
-  this repository) and store it as a secret. Expose it as `COMPOSER_AUTH`:
-  `{"github-oauth":{"github.com":"<token>"}}`.
-- In Docker/Lagoon builds, pass the same `COMPOSER_AUTH` value as a build
-  argument or environment variable at build time only. Never bake the token into
-  an image layer or commit it.
-- Dependabot/Renovate need the same token configured as their own secret to read
-  the repository.
+The repository is public, so Composer needs no credentials. A GitHub token
+(`COMPOSER_AUTH`) only helps to avoid API rate limits in busy CI.
 
 ## Configuration
 
