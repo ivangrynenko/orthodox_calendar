@@ -32,16 +32,10 @@ it before enabling the submodule (see `suggest` in `composer.json`).
 
 ## Installation
 
-The package is not on Packagist. Add the public GitHub repository as a VCS
-repository in the site's `composer.json`:
+Install the package from Packagist in the Drupal project:
 
-```json
-"repositories": [
-    {"type": "vcs", "url": "https://github.com/ivangrynenko/orthodox_calendar.git"}
-],
-"require": {
-    "ivangrynenko/orthodox_calendar": "^1.0"
-}
+```sh
+composer require ivangrynenko/orthodox_calendar:^1.0
 ```
 
 This package is `type: drupal-module`, so with the standard
@@ -60,7 +54,7 @@ before the generic entries:
 }
 ```
 
-Then run `composer update ivangrynenko/orthodox_calendar`, `drush en
+Then run `drush en
 orthodox_calendar` (plus any submodules) and `drush cr`.
 
 ### Authentication
@@ -132,8 +126,8 @@ vendor/bin/phpunit -c web/core web/modules/custom/orthodox_calendar/tests/src/Un
 vendor/bin/phpunit -c web/core web/modules/custom/orthodox_calendar/modules/orthodox_calendar_algolia/tests/src/Unit
 ```
 
-Kernel tests (`tests/src/Kernel`) need a database (`SIMPLETEST_DB`) and are not
-run in CI; run them in a full site environment.
+Kernel tests (`tests/src/Kernel`) need a database (`SIMPLETEST_DB`). CI runs
+them using SQLite.
 
 JavaScript helper tests use the Node test runner (Node 22+):
 
@@ -193,9 +187,6 @@ The current interface language (`ru` or `en`) is included in API requests,
 browser cache keys, Drupal cache IDs, and generated day links. The homepage
 block markup varies by interface language only, and degrades to an empty
 linked calendar shell when JavaScript or the remote API is unavailable.
-
-Algolia and Simple Sitemap integrations from the source project are
-intentionally not included in this site-specific port.
 
 ### Exact ID lists
 
