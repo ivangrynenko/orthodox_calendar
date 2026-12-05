@@ -1,0 +1,30 @@
+services:
+  orthodox_calendar_simple_sitemap.day_link_generator:
+    class: Drupal\orthodox_calendar_simple_sitemap\Sitemap\OrthodoxCalendarDayLinkGenerator
+    arguments:
+      - '@url_generator'
+      - '@config.factory'
+
+  orthodox_calendar_simple_sitemap.saint_link_generator:
+    class: Drupal\orthodox_calendar_simple_sitemap\Sitemap\OrthodoxCalendarSaintLinkGenerator
+    arguments:
+      - '@orthodox_calendar.api'
+      - '@orthodox_calendar.saint_page_publication_policy'
+      - '@orthodox_calendar.saint_page_url_builder'
+      - '@config.factory'
+      - '@orthodox_calendar.liturgical_text_row_normalizer'
+
+  orthodox_calendar_simple_sitemap.weekly_regeneration_manager:
+    class: Drupal\orthodox_calendar_simple_sitemap\Sitemap\OrthodoxCalendarWeeklyRegenerationManager
+    arguments:
+      - '@config.factory'
+      - '@state'
+      - '@datetime.time'
+      - '@simple_sitemap.generator'
+      - '@simple_sitemap.queue_worker'
+      - '@logger.channel.orthodox_calendar_simple_sitemap'
+
+  logger.channel.orthodox_calendar_simple_sitemap:
+    parent: logger.channel_base
+    arguments:
+      - orthodox_calendar_simple_sitemap

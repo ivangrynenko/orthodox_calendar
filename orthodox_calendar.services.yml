@@ -1,0 +1,203 @@
+services:
+  logger.channel.orthodox_calendar:
+    parent: logger.channel_base
+    arguments:
+      - orthodox_calendar
+
+  orthodox_calendar.api:
+    class: Drupal\orthodox_calendar\Service\CalendarApiService
+    arguments:
+      - "@http_client"
+      - "@cache.orthodox_calendar"
+      - "@config.factory"
+      - "@logger.factory"
+      - "@state"
+      - "@cache_tags.invalidator"
+      - "@lock"
+      - "@language_manager"
+
+  cache.orthodox_calendar:
+    class: Drupal\Core\Cache\CacheBackendInterface
+    tags:
+      - { name: cache.bin }
+    factory: ["@cache_factory", "get"]
+    arguments: ["orthodox_calendar"]
+
+  orthodox_calendar.today_cache_header_subscriber:
+    class: Drupal\orthodox_calendar\EventSubscriber\TodayCacheHeaderSubscriber
+    tags:
+      - { name: event_subscriber }
+
+  orthodox_calendar.expires_header_subscriber:
+    class: Drupal\orthodox_calendar\EventSubscriber\CalendarExpiresHeaderSubscriber
+    arguments: ['@datetime.time']
+    tags:
+      - { name: event_subscriber }
+
+  orthodox_calendar.breadcrumb_builder:
+    class: Drupal\orthodox_calendar\Breadcrumb\OrthodoxCalendarBreadcrumbBuilder
+    arguments:
+      - '@language_manager'
+      - '@orthodox_calendar.api'
+      - '@datetime.time'
+    tags:
+      - { name: breadcrumb_builder, priority: 1105 }
+
+  orthodox_calendar.feast_title_parser_extension:
+    class: Drupal\orthodox_calendar\Twig\FeastTitleParserExtension
+    tags:
+      - { name: twig.extension }
+
+  orthodox_calendar.saint_page_publication_policy:
+    class: Drupal\orthodox_calendar\Service\SaintPagePublicationPolicy
+    arguments:
+      - '@config.factory'
+
+  orthodox_calendar.saint_hagiography_label_resolver:
+    class: Drupal\orthodox_calendar\Service\SaintHagiographyLabelResolver
+    arguments:
+      - '@string_translation'
+
+  orthodox_calendar.saint_preview_content_builder:
+    class: Drupal\orthodox_calendar\Service\SaintPreviewContentBuilder
+    arguments:
+      - '@orthodox_calendar.saint_hagiography_label_resolver'
+      - '@orthodox_calendar.saint_hymnography_normalizer'
+      - '@orthodox_calendar.saint_hagiography_normalizer'
+      - '@string_translation'
+
+  orthodox_calendar.saint_hymnography_normalizer:
+    class: Drupal\orthodox_calendar\Service\SaintHymnographyNormalizer
+    arguments:
+      - '@string_translation'
+
+  orthodox_calendar.saint_hagiography_normalizer:
+    class: Drupal\orthodox_calendar\Service\SaintHagiographyNormalizer
+
+  orthodox_calendar.saint_page_url_builder:
+    class: Drupal\orthodox_calendar\Service\SaintPageUrlBuilder
+    arguments:
+      - '@url_generator'
+
+  orthodox_calendar.liturgical_text_row_normalizer:
+    class: Drupal\orthodox_calendar\Service\LiturgicalTextRowNormalizer
+
+  orthodox_calendar.saint_page_payload_builder:
+    class: Drupal\orthodox_calendar\Service\SaintPagePayloadBuilder
+    arguments:
+      - '@orthodox_calendar.api'
+      - '@orthodox_calendar.saint_page_publication_policy'
+      - '@orthodox_calendar.saint_preview_content_builder'
+      - '@orthodox_calendar.icon_render_resolver'
+      - '@orthodox_calendar.saint_page_url_builder'
+      - '@url_generator'
+      - '@config.factory'
+      - '@orthodox_calendar.saint_liturgical_text_page_payload_builder'
+      - '@orthodox_calendar.liturgical_text_row_normalizer'
+      - '@language_manager'
+      - '@module_handler'
+
+  orthodox_calendar.saint_liturgical_text_page_payload_builder:
+    class: Drupal\orthodox_calendar\Service\SaintLiturgicalTextPagePayloadBuilder
+    arguments:
+      - '@orthodox_calendar.api'
+      - '@orthodox_calendar.icon_render_resolver'
+      - '@url_generator'
+      - '@config.factory'
+      - '@request_stack'
+      - '@orthodox_calendar.liturgical_text_row_normalizer'
+      - '@orthodox_calendar.saint_page_publication_policy'
+
+  orthodox_calendar.icon_registry_repository:
+    class: Drupal\orthodox_calendar\Service\IconRegistryRepository
+    arguments:
+      - '@database'
+      - '@datetime.time'
+
+  orthodox_calendar.icon_activity_repository:
+    class: Drupal\orthodox_calendar\Service\IconActivityRepository
+    arguments:
+      - '@database'
+      - '@datetime.time'
+
+  orthodox_calendar.icon_staging_repository:
+    class: Drupal\orthodox_calendar\Service\IconStagingRepository
+    arguments:
+      - '@database'
+      - '@datetime.time'
+
+  orthodox_calendar.icon_path_resolver:
+    class: Drupal\orthodox_calendar\Service\IconPathResolver
+    arguments:
+      - '@file_system'
+      - '@file_url_generator'
+
+  orthodox_calendar.icon_relocator:
+    class: Drupal\orthodox_calendar\Service\IconRelocator
+    arguments:
+      - '@orthodox_calendar.icon_registry_repository'
+      - '@orthodox_calendar.icon_path_resolver'
+      - '@cache_tags.invalidator'
+
+  orthodox_calendar.icon_render_resolver:
+    class: Drupal\orthodox_calendar\Service\IconRenderResolver
+    arguments:
+      - '@orthodox_calendar.icon_registry_repository'
+      - '@orthodox_calendar.icon_path_resolver'
+      - '@entity_type.manager'
+
+  orthodox_calendar.icon_download_manager:
+    class: Drupal\orthodox_calendar\Service\IconDownloadManager
+    arguments:
+      - '@http_client'
+      - '@orthodox_calendar.icon_registry_repository'
+      - '@orthodox_calendar.icon_activity_repository'
+      - '@orthodox_calendar.icon_path_resolver'
+      - '@logger.factory'
+      - '@cache_tags.invalidator'
+      - '@config.factory'
+
+  orthodox_calendar.icon_queue_processor:
+    class: Drupal\orthodox_calendar\Service\IconQueueProcessor
+    arguments:
+      - '@queue'
+      - '@plugin.manager.queue_worker'
+      - '@logger.factory'
+
+  orthodox_calendar.icon_source_extractor:
+    class: Drupal\orthodox_calendar\Service\IconSourceExtractor
+
+  orthodox_calendar.icon_discovery_registrar:
+    class: Drupal\orthodox_calendar\Service\IconDiscoveryRegistrar
+    arguments:
+      - '@orthodox_calendar.icon_registry_repository'
+      - '@orthodox_calendar.icon_activity_repository'
+      - '@orthodox_calendar.icon_path_resolver'
+      - '@orthodox_calendar.icon_queue_processor'
+      - '@cache_tags.invalidator'
+      - '@database'
+      - '@logger.factory'
+      - '@config.factory'
+
+  orthodox_calendar.icon_sync_manager:
+    class: Drupal\orthodox_calendar\Service\IconSyncManager
+    arguments:
+      - '@orthodox_calendar.api'
+      - '@orthodox_calendar.icon_activity_repository'
+      - '@orthodox_calendar.icon_staging_repository'
+      - '@orthodox_calendar.icon_queue_processor'
+      - '@orthodox_calendar.icon_discovery_registrar'
+      - '@orthodox_calendar.icon_source_extractor'
+      - '@state'
+      - '@config.factory'
+      - '@datetime.time'
+      - '@logger.factory'
+
+  orthodox_calendar.icon_batch_manager:
+    class: Drupal\orthodox_calendar\Service\IconBatchManager
+    arguments:
+      - '@orthodox_calendar.icon_staging_repository'
+      - '@orthodox_calendar.icon_registry_repository'
+      - '@orthodox_calendar.icon_queue_processor'
+      - '@config.factory'
+      - '@messenger'

@@ -1,0 +1,705 @@
+{#
+/**
+ * @file
+ * Template for displaying an individual calendar day page.
+ *
+ * Available variables:
+ * - date: Formatted date string (e.g., "26 января 2026").
+ * - year: Year (YYYY).
+ * - month: Month (MM).
+ * - day: Day (DD).
+ * - data: Array containing:
+ *   - movable: Movable feast data (label, type).
+ *   - fasting: Fasting information (isFasting, type, description).
+ *   - memorial: Memorial day data (label).
+ *   - saints: Array of saint objects (name).
+ * - saint_groups: Ordered saint groups: [{ type_id, saints }]. A saints
+ *   entry with is_group holds joint commemoration members (name,
+ *   details_url, separator) rendered inline on one line.
+ * - banner_saint_items: Saint items rendered inside the gold banner.
+ * - pentecost_week_banner_title: Pentecost-cycle week title for the gold banner.
+ * - border_feast_titles: Prefeast/postfeast/leave-taking labels extracted from saints.
+ * - feast_icon_items: Prepared feast icon items.
+ * - theotokos_icon_items: Prepared Theotokos icon items.
+ * - saint_icon_items: Prepared saint icon items.
+ * - additional_sections: Render arrays added by other modules through
+ *   hook_orthodox_calendar_page_build_alter(), rendered after the galleries.
+ * - calendar_block: Month calendar block, present only when the
+ *   "day_page_embed_month_block" setting is enabled.
+ */
+#}
+{% macro orthodox_cross() %}
+  <svg class="orthodox-cross-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 120" width="0.833em" height="1em" fill="currentColor" aria-hidden="true">
+    <rect x="45" y="4" width="10" height="113"/>
+    <polygon points="41,4 59,4 55,7 45,7"/>
+    <polygon points="41,117 59,117 55,114 45,114"/>
+    <rect x="32" y="17" width="36" height="8"/>
+    <polygon points="32,15 32,25 35,23.5 35,18.5"/>
+    <polygon points="68,15 68,25 65,23.5 65,18.5"/>
+    <rect x="18" y="42" width="64" height="8.5"/>
+    <polygon points="18,40 18,52 21,50.5 21,43.5"/>
+    <polygon points="82,40 82,52 79,50.5 79,43.5"/>
+    <g transform="rotate(25 50 86)">
+      <rect x="24" y="82" width="52" height="8.5"/>
+      <polygon points="24,80 24,92 27,90.5 27,83.5"/>
+      <polygon points="76,80 76,92 73,90.5 73,83.5"/>
+    </g>
+  </svg>
+{% endmacro %}
+{% macro render_icon_gallery(items, gallery_id, label, variant) %}
+  {% if items %}
+    {% set is_single = items|length == 1 %}
+    <div class="icon-gallery{{ variant ? ' icon-gallery--' ~ variant : '' }}{{ is_single ? ' icon-gallery--single' : '' }} js-orthodox-icon-gallery" role="region" aria-label="{{ label }}">
+      <div class="icon-gallery__track-shell">
+        {% if not is_single %}
+          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--left js-orthodox-icon-gallery-arrow-left" aria-label="{{ 'Scroll left'|t }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+        {% endif %}
+
+        <div class="icon-gallery__track-wrapper">
+          <div
+            class="icon-gallery__track js-orthodox-icon-gallery-track"
+            tabindex="0"
+            aria-label="{{ label }}"
+          >
+            {% for item in items %}
+              {% set card_classes = 'icon-card' ~ (variant ? ' icon-card--' ~ variant : '') ~ (is_single ? ' icon-card--single' : '') %}
+              {% set card_name = item.accessible_name|default(item.icon_caption|default(item.name|default('Icon'|t))) %}
+
+              <button
+                type="button"
+                class="{{ card_classes }} js-orthodox-icon-card"
+                data-gallery="{{ gallery_id }}"
+                data-viewer-src="{{ item.viewer_url }}"
+                data-title="{{ card_name }}"
+                data-tooltip="{{ card_name }}"
+                aria-label="{{ 'Open: @name'|t({'@name': card_name}) }}"
+              >
+                <span class="icon-card__image-wrap">
+                  <img src="{{ item.icon_url }}" alt="" loading="lazy" decoding="async">
+                </span>
+              </button>
+            {% endfor %}
+          </div>
+        </div>
+
+        {% if not is_single %}
+          <button type="button" class="icon-gallery__arrow icon-gallery__arrow--right js-orthodox-icon-gallery-arrow-right" aria-label="{{ 'Scroll right'|t }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 6 15 12 9 18"/></svg>
+          </button>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+{% endmacro %}
+{% macro render_icon_viewer() %}
+  <div class="icon-viewer js-orthodox-icon-viewer" hidden role="dialog" aria-modal="true" aria-label="{{ 'Icon viewer'|t }}">
+    <button type="button" class="icon-viewer__close js-orthodox-icon-viewer-close" aria-label="{{ 'Close'|t }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+    <div class="icon-viewer__counter js-orthodox-icon-viewer-counter"></div>
+    <div class="icon-viewer__image-container js-orthodox-icon-viewer-backdrop">
+      <div class="icon-viewer__viewport js-orthodox-icon-viewer-viewport">
+        <div class="icon-viewer__track js-orthodox-icon-viewer-track">
+          <div class="icon-viewer__slide js-orthodox-icon-viewer-slide-prev" aria-hidden="true">
+            <img class="icon-viewer__image js-orthodox-icon-viewer-prev-image" alt="" loading="eager">
+          </div>
+          <div class="icon-viewer__slide js-orthodox-icon-viewer-slide-current">
+            <img class="icon-viewer__image js-orthodox-icon-viewer-image" alt="" loading="eager">
+          </div>
+          <div class="icon-viewer__slide js-orthodox-icon-viewer-slide-next" aria-hidden="true">
+            <img class="icon-viewer__image js-orthodox-icon-viewer-next-image" alt="" loading="eager">
+          </div>
+        </div>
+      </div>
+      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--left js-orthodox-icon-viewer-prev" aria-label="{{ 'Previous icon'|t }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <button type="button" class="icon-viewer__arrow icon-viewer__arrow--right js-orthodox-icon-viewer-next" aria-label="{{ 'Next icon'|t }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 6 15 12 9 18"/></svg>
+      </button>
+    </div>
+    <div class="icon-viewer__info">
+      <div class="icon-viewer__title js-orthodox-icon-viewer-title"></div>
+    </div>
+  </div>
+{% endmacro %}
+{% macro render_icon_tooltip() %}
+  <div class="icon-tooltip js-orthodox-icon-tooltip" role="tooltip" aria-hidden="true">
+    <div class="icon-tooltip__content"></div>
+    <span class="icon-tooltip__arrow" aria-hidden="true"></span>
+  </div>
+{% endmacro %}
+{% from _self import orthodox_cross %}
+{{ attach_library('orthodox_calendar/day_page') }}
+<div class="orthodox-calendar-day-page">
+    <div class="orthodox-calendar-day-page__decor" aria-hidden="true"></div>
+
+    <div class="orthodox-calendar-day-title">
+        <div class="orthodox-calendar-day-title__text">{{ 'Orthodox Calendar'|t }}</div>
+        <svg class="orthodox-calendar-day-title__ornament" viewBox="0 0 500 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+            <line x1="0" y1="15" x2="190" y2="15" stroke="#B8860B" stroke-width="0.5" opacity="0.5" />
+            <line x1="310" y1="15" x2="500" y2="15" stroke="#B8860B" stroke-width="0.5" opacity="0.5" />
+            <g transform="translate(250, 15)" fill="#8B6914" opacity="0.6">
+                <circle r="10" fill="none" stroke="#8B6914" stroke-width="0.8" />
+                <line x1="0" y1="-7" x2="0" y2="7" stroke="#8B6914" stroke-width="1" />
+                <line x1="-5" y1="0" x2="5" y2="0" stroke="#8B6914" stroke-width="1" />
+                <path d="M0,-7 C5,-7 6,-4 4,-2" stroke="#8B6914" stroke-width="0.8" fill="none" />
+            </g>
+            <g transform="translate(200, 15)" fill="#B8860B" opacity="0.4">
+                <path d="M0,-4 L4,0 L0,4 L-4,0Z" />
+            </g>
+            <g transform="translate(300, 15)" fill="#B8860B" opacity="0.4">
+                <path d="M0,-4 L4,0 L0,4 L-4,0Z" />
+            </g>
+            <g transform="translate(170, 15)" stroke="#B8860B" stroke-width="0.6" opacity="0.35">
+                <line x1="-3" y1="0" x2="3" y2="0" />
+                <line x1="0" y1="-3" x2="0" y2="3" />
+            </g>
+            <g transform="translate(330, 15)" stroke="#B8860B" stroke-width="0.6" opacity="0.35">
+                <line x1="-3" y1="0" x2="3" y2="0" />
+                <line x1="0" y1="-3" x2="0" y2="3" />
+            </g>
+        </svg>
+    </div>
+
+    <header id="orthodox-calendar-day-header" class="orthodox-calendar-day-header">
+        {% if yesterday %}
+          <a href="{{ yesterday.url }}" target="_self" rel="prev" class="orthodox-calendar-day-header__nav orthodox-calendar-day-header__nav--prev" aria-label="{{ 'Yesterday'|t }}">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="orthodox-calendar-arrow-icon">
+                <path d="M15 18l-6-6 6-6" />
+            </svg>
+            <span class="orthodox-calendar-day-header__nav-text">{{ 'Yesterday, @date'|t({'@date': yesterday.date}) }}</span>
+          </a>
+        {% else %}
+          <span class="orthodox-calendar-day-header__nav orthodox-calendar-day-header__nav--prev" aria-hidden="true"></span>
+        {% endif %}
+
+        <div class="orthodox-calendar-day-header__content">
+            <div class="orthodox-calendar-day-header__weekday">{{ day_of_week }}</div>
+            <h1 class="orthodox-calendar-day-header__date">{{ new_style }}</h1>
+            <div class="orthodox-calendar-day-header__julian"><span class="orthodox-calendar-day-header__label">{{ 'Old style'|t }}</span> — {{ old_style }}</div>
+        </div>
+
+        {% if tomorrow %}
+          <a href="{{ tomorrow.url }}" target="_self" rel="next" class="orthodox-calendar-day-header__nav orthodox-calendar-day-header__nav--next" aria-label="{{ 'Tomorrow'|t }}">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="orthodox-calendar-arrow-icon">
+                <path d="M9 18l6-6-6-6" />
+            </svg>
+            <span class="orthodox-calendar-day-header__nav-text">{{ 'Tomorrow, @date'|t({'@date': tomorrow.date}) }}</span>
+          </a>
+        {% else %}
+          <span class="orthodox-calendar-day-header__nav orthodox-calendar-day-header__nav--next" aria-hidden="true"></span>
+        {% endif %}
+    </header>
+
+    {% if feast_icon_items %}
+        <section class="orthodox-calendar-day-feast-icons" aria-label="{{ 'Feast icons of the day'|t }}">
+            {{ _self.render_icon_gallery(feast_icon_items, 'day-feasts', 'Feast icon gallery'|t, 'feast') }}
+        </section>
+    {% endif %}
+
+    {% set week_event = null %}
+    {% set border_feast_events = [] %}
+    {% set holy_week_daily_events = [] %}
+    {% set post_holiday_week_events = [] %}
+    {% set feast_events = [] %}
+    {% set regular_events = [] %}
+    {% set holy_week_daily_feast_ids = [
+        'great_monday',
+        'great_tuesday',
+        'great_wednesday',
+        'great_thursday',
+        'great_friday',
+        'great_saturday',
+    ] %}
+    {% set border_feast_pattern = '/^(Предпраздн|Попраздн|Отдание|Forefeast|Afterfeast|Leave-taking|Leave taking)/iu' %}
+    {% set easter_link_pattern = '/(Велик(ому|ого)\\s+пост|Страст|Светл|Пасх|мясопуст|сыропуст)/iu' %}
+    {% set week_title_feast_ids = [
+        'sunday_of_the_forefathers',
+        'sunday_before_nativity',
+        'sunday_after_nativity',
+        'zacchaeus_sunday',
+        'publican_pharisee_sunday',
+        'prodigal_son_sunday',
+        'meatfare_sunday',
+        'cheesefare_sunday',
+        'first_sunday_lent',
+        'second_sunday_lent',
+        'third_sunday_lent',
+        'fourth_sunday_lent',
+        'fifth_sunday_lent',
+        'thomas_sunday',
+        'myrrhbearers_sunday',
+        'paralytic_sunday',
+        'samaritan_woman_sunday',
+        'blind_man_sunday',
+        'fathers_first_council_sunday',
+        'all_saints_sunday',
+        'all_saints_russia_sunday',
+    ] %}
+    {% set non_holiday_feast_ids = [
+        'synaxis_all_venerable_fathers',
+    ] %}
+    {% set non_holiday_synaxis_pattern = '/^(Собор\\s+всех\\s+преподобных\\s+отцов|Synaxis\\s+of\\s+all\\s+venerable\\s+fathers)/iu' %}
+    {% for event in data.events %}
+        {% set event_kind = event.kind|default('') %}
+        {% set event_id = (event.id|default(''))|lower %}
+        {% set is_non_holiday_synaxis = event_id in non_holiday_feast_ids or event.label matches non_holiday_synaxis_pattern %}
+        {% set is_border_feast = event.label matches border_feast_pattern %}
+        {% set is_holy_week_daily_event = event_id in holy_week_daily_feast_ids %}
+        {% set is_post_holiday_week_event = event_id in week_title_feast_ids or is_non_holiday_synaxis %}
+
+        {% if event_kind == 'week' %}
+            {% set week_event = event %}
+        {% elseif event_kind == 'feast' %}
+            {% if is_border_feast %}
+                {% set border_feast_events = border_feast_events|merge([event]) %}
+            {% elseif is_holy_week_daily_event %}
+                {% set holy_week_daily_events = holy_week_daily_events|merge([event]) %}
+            {% elseif is_post_holiday_week_event %}
+                {% set post_holiday_week_events = post_holiday_week_events|merge([event]) %}
+            {% else %}
+                {% set feast_events = feast_events|merge([event]) %}
+            {% endif %}
+        {% elseif event_kind == 'event' %}
+            {% if is_border_feast %}
+                {% set border_feast_events = border_feast_events|merge([event]) %}
+            {% elseif is_holy_week_daily_event %}
+                {% set holy_week_daily_events = holy_week_daily_events|merge([event]) %}
+            {% elseif is_post_holiday_week_event %}
+                {% set post_holiday_week_events = post_holiday_week_events|merge([event]) %}
+            {% else %}
+                {% set regular_events = regular_events|merge([event]) %}
+            {% endif %}
+        {% elseif event_kind != 'memorial' %}
+            {# Safe fallback: unknown kinds are rendered as regular non-holiday items. #}
+            {% set regular_events = regular_events|merge([event]) %}
+        {% endif %}
+    {% endfor %}
+
+    {% set holiday_saints = [] %}
+    {% if data.saints %}
+        {% for saint in data.saints %}
+            {% if saint.typeId in [1, 2, '1', '2'] and not (saint.name matches non_holiday_synaxis_pattern) %}
+                {% set holiday_saints = holiday_saints|merge([saint]) %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    {% set memorial_events = [] %}
+    {% if data.events %}
+        {% for event in data.events %}
+            {% if event.kind == 'memorial' %}
+                {% set memorial_events = memorial_events|merge([event]) %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    {% set ordered_titles = [] %}
+
+    {# 1. Blue border-feast items extracted from saints (forefeast/postfeast/leave-taking). #}
+    {% for border_feast_title in border_feast_titles %}
+        {% set ordered_titles = ordered_titles|merge([{
+            label: border_feast_title,
+            class: 'orthodox-calendar-day-week__title orthodox-calendar-day-week__title--highlight',
+            link_to_easter: false,
+        }]) %}
+    {% endfor %}
+
+    {# 1. Blue border-feast items coming from events. #}
+    {% for event in border_feast_events %}
+        {% set week_link_to_easter = event.label matches easter_link_pattern %}
+        {% set ordered_titles = ordered_titles|merge([{
+            label: event.label,
+            class: 'orthodox-calendar-day-week__title orthodox-calendar-day-week__title--highlight',
+            link_to_easter: week_link_to_easter,
+        }]) %}
+    {% endfor %}
+
+    {# 2. Red items (feasts, saints, memorials). #}
+    {% for event in feast_events %}
+        {% set ordered_titles = ordered_titles|merge([{
+            label: event.label,
+            class: 'orthodox-calendar-day-week__title orthodox-calendar-day-week__title--holiday',
+            link_to_easter: false,
+        }]) %}
+    {% endfor %}
+
+    {% for saint in holiday_saints %}
+        {% set ordered_titles = ordered_titles|merge([{
+            label: saint.name,
+            class: 'orthodox-calendar-day-week__title orthodox-calendar-day-week__title--holiday',
+            link_to_easter: false,
+            url: saint.details_url|default(null),
+        }]) %}
+    {% endfor %}
+
+    {% for event in memorial_events %}
+        {% set ordered_titles = ordered_titles|merge([{
+            label: event.label,
+            class: 'orthodox-calendar-day-week__title orthodox-calendar-day-week__title--holiday',
+            link_to_easter: false,
+        }]) %}
+    {% endfor %}
+
+    {# 3. Holy Week daily titles stay blue, but yield first place to real feasts. #}
+    {% for event in holy_week_daily_events %}
+        {% set week_link_to_easter = event.label matches easter_link_pattern %}
+        {% set ordered_titles = ordered_titles|merge([{
+            label: event.label,
+            class: 'orthodox-calendar-day-week__title orthodox-calendar-day-week__title--highlight',
+            link_to_easter: week_link_to_easter,
+        }]) %}
+    {% endfor %}
+
+    {% for event in regular_events %}
+        {% set ordered_titles = ordered_titles|merge([{
+            label: event.label,
+            class: 'orthodox-calendar-day-week__title',
+            link_to_easter: false,
+        }]) %}
+    {% endfor %}
+
+    {# 4. Blue post-holiday items (week_title IDs + week event). #}
+    {% for event in post_holiday_week_events %}
+        {% set week_link_to_easter = event.label matches easter_link_pattern %}
+        {% set ordered_titles = ordered_titles|merge([{
+            label: event.label,
+            class: 'orthodox-calendar-day-week__title orthodox-calendar-day-week__title--highlight',
+            link_to_easter: week_link_to_easter,
+        }]) %}
+    {% endfor %}
+
+    {% if week_event %}
+        {% set week_link_to_easter = week_event.label matches easter_link_pattern %}
+        {% set ordered_titles = ordered_titles|merge([{
+            label: week_event.label,
+            class: 'orthodox-calendar-day-week__title orthodox-calendar-day-week__title--highlight orthodox-calendar-day-week__title--week-context',
+            link_to_easter: week_link_to_easter,
+        }]) %}
+    {% endif %}
+
+    {% if pentecost_week_banner_title %}
+        {% set has_pentecost_week_title = false %}
+        {% for item in ordered_titles %}
+            {% if item.label starts with pentecost_week_banner_title %}
+                {% set has_pentecost_week_title = true %}
+            {% endif %}
+        {% endfor %}
+
+        {% if not has_pentecost_week_title %}
+            {% set ordered_titles = ordered_titles|merge([{
+                label: pentecost_week_banner_title,
+                class: 'orthodox-calendar-day-week__title orthodox-calendar-day-week__title--week-context',
+                link_to_easter: false,
+            }]) %}
+        {% endif %}
+    {% endif %}
+
+    {# Fallback (Fasting) #}
+    {% if not ordered_titles and data.fasting.description %}
+        {% set ordered_titles = ordered_titles|merge([{
+            label: data.fasting.description,
+            class: 'orthodox-calendar-day-week__title',
+            link_to_easter: false,
+        }]) %}
+    {% endif %}
+
+    {# Deduplicate #}
+    {% set unique_titles = [] %}
+    {% set seen_labels = [] %}
+    {% for item in ordered_titles %}
+        {% if item.label not in seen_labels %}
+            {% set unique_titles = unique_titles|merge([item]) %}
+            {% set seen_labels = seen_labels|merge([item.label]) %}
+        {% endif %}
+    {% endfor %}
+
+    {% set has_holiday_title = false %}
+    {% for item in unique_titles %}
+        {% if 'orthodox-calendar-day-week__title--holiday' in item.class %}
+            {% set has_holiday_title = true %}
+        {% endif %}
+    {% endfor %}
+
+    {% set no_wedding = false %}
+    {% if data.noWedding is defined %}
+        {% set no_wedding = data.noWedding %}
+    {% elseif data.no_wedding is defined %}
+        {% set no_wedding = data.no_wedding %}
+    {% endif %}
+
+    {% set is_solid_week = data.fasting.isSolidWeek|default(data.fasting.is_solid_week|default(false)) %}
+    {% set fasting_allowed_food = data.fasting.allowedFood|default(data.fasting.allowed_food|default('')) %}
+    {% set is_fasting_day = data.fasting.isFasting|default(data.fasting.is_fasting|default(false)) %}
+    {% set fasting_description = data.fasting.description|default(data.fasting.fasting_description|default('')) %}
+
+    <section class="orthodox-calendar-day-feast-panel{{ has_holiday_title ? ' orthodox-calendar-day-feast-panel--holiday' : '' }}">
+        <div class="orthodox-calendar-day-feast-panel__inner">
+            <div class="orthodox-calendar-day-feast-panel__frame" aria-hidden="true"></div>
+
+            <svg class="orthodox-calendar-day-feast-panel__corner orthodox-calendar-day-feast-panel__corner--tl" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M5,5 L25,5" stroke="#4A0E1C" stroke-width="1.2" opacity="0.6" />
+                <path d="M5,5 L5,25" stroke="#4A0E1C" stroke-width="1.2" opacity="0.6" />
+                <circle cx="5" cy="5" r="2.5" fill="#4A0E1C" opacity="0.4" />
+                <path d="M5,15 C12,15 12,8 20,8" stroke="#4A0E1C" stroke-width="0.6" fill="none" opacity="0.3" />
+                <path d="M15,5 C15,12 8,12 8,20" stroke="#4A0E1C" stroke-width="0.6" fill="none" opacity="0.3" />
+                <path d="M18,7 Q20,5 22,7 Q20,9 18,7Z" fill="#4A0E1C" opacity="0.2" />
+                <path d="M7,18 Q5,20 7,22 Q9,20 7,18Z" fill="#4A0E1C" opacity="0.2" />
+            </svg>
+            <svg class="orthodox-calendar-day-feast-panel__corner orthodox-calendar-day-feast-panel__corner--tr" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M5,5 L25,5" stroke="#4A0E1C" stroke-width="1.2" opacity="0.6" />
+                <path d="M5,5 L5,25" stroke="#4A0E1C" stroke-width="1.2" opacity="0.6" />
+                <circle cx="5" cy="5" r="2.5" fill="#4A0E1C" opacity="0.4" />
+                <path d="M5,15 C12,15 12,8 20,8" stroke="#4A0E1C" stroke-width="0.6" fill="none" opacity="0.3" />
+                <path d="M15,5 C15,12 8,12 8,20" stroke="#4A0E1C" stroke-width="0.6" fill="none" opacity="0.3" />
+                <path d="M18,7 Q20,5 22,7 Q20,9 18,7Z" fill="#4A0E1C" opacity="0.2" />
+                <path d="M7,18 Q5,20 7,22 Q9,20 7,18Z" fill="#4A0E1C" opacity="0.2" />
+            </svg>
+            <svg class="orthodox-calendar-day-feast-panel__corner orthodox-calendar-day-feast-panel__corner--bl" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M5,5 L25,5" stroke="#4A0E1C" stroke-width="1.2" opacity="0.6" />
+                <path d="M5,5 L5,25" stroke="#4A0E1C" stroke-width="1.2" opacity="0.6" />
+                <circle cx="5" cy="5" r="2.5" fill="#4A0E1C" opacity="0.4" />
+                <path d="M5,15 C12,15 12,8 20,8" stroke="#4A0E1C" stroke-width="0.6" fill="none" opacity="0.3" />
+                <path d="M15,5 C15,12 8,12 8,20" stroke="#4A0E1C" stroke-width="0.6" fill="none" opacity="0.3" />
+                <path d="M18,7 Q20,5 22,7 Q20,9 18,7Z" fill="#4A0E1C" opacity="0.2" />
+                <path d="M7,18 Q5,20 7,22 Q9,20 7,18Z" fill="#4A0E1C" opacity="0.2" />
+            </svg>
+            <svg class="orthodox-calendar-day-feast-panel__corner orthodox-calendar-day-feast-panel__corner--br" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M5,5 L25,5" stroke="#4A0E1C" stroke-width="1.2" opacity="0.6" />
+                <path d="M5,5 L5,25" stroke="#4A0E1C" stroke-width="1.2" opacity="0.6" />
+                <circle cx="5" cy="5" r="2.5" fill="#4A0E1C" opacity="0.4" />
+                <path d="M5,15 C12,15 12,8 20,8" stroke="#4A0E1C" stroke-width="0.6" fill="none" opacity="0.3" />
+                <path d="M15,5 C15,12 8,12 8,20" stroke="#4A0E1C" stroke-width="0.6" fill="none" opacity="0.3" />
+                <path d="M18,7 Q20,5 22,7 Q20,9 18,7Z" fill="#4A0E1C" opacity="0.2" />
+                <path d="M7,18 Q5,20 7,22 Q9,20 7,18Z" fill="#4A0E1C" opacity="0.2" />
+            </svg>
+
+            <div class="orthodox-calendar-day-feast-panel__top-ornament" aria-hidden="true">
+                <span class="orthodox-calendar-day-feast-panel__line"></span>
+                <span class="orthodox-calendar-day-feast-panel__cross">{{ orthodox_cross() }}</span>
+                <span class="orthodox-calendar-day-feast-panel__line"></span>
+            </div>
+
+            {% if unique_titles or banner_saint_items or no_wedding or data.tone %}
+                <section class="orthodox-calendar-day-week orthodox-calendar-day-week--panel{{ has_holiday_title ? ' orthodox-calendar-day-week--holiday' : '' }}">
+                    {% set render_banner_saints_before_titles = false %}
+                    {% if banner_saint_items %}
+                        {% if unique_titles is empty %}
+                            {% set render_banner_saints_before_titles = true %}
+                        {% else %}
+                            {% set first_title = unique_titles|first %}
+                            {% set render_banner_saints_before_titles = 'orthodox-calendar-day-week__title--week-context' in first_title.class %}
+                        {% endif %}
+                    {% endif %}
+
+                    {% if render_banner_saints_before_titles %}
+                        {% for saint in banner_saint_items %}
+                            {% if saint.details_url %}
+                                <a class="orthodox-calendar-day-week__title orthodox-calendar-day-week__title--historical" href="{{ saint.details_url }}">{{ saint.name }}</a>
+                            {% else %}
+                                <div class="orthodox-calendar-day-week__title orthodox-calendar-day-week__title--historical">{{ saint.name }}</div>
+                            {% endif %}
+                        {% endfor %}
+                    {% endif %}
+
+                    {% for title in unique_titles %}
+                        {% set parsed_title = orthodox_calendar_parse_feast_title(title.label) %}
+                        {% set title_url = title.url|default(null) %}
+                        {% set parsed_title_url = parsed_title.url|default(null) %}
+                        {% if title.link_to_easter is defined and title.link_to_easter %}
+                            <a class="{{ title.class }}" href="{{ path('orthodox_calendar.great_lent') }}">
+                                <span class="orthodox-calendar-day-week__title-main">{{ parsed_title.main }}</span>
+                                {% if parsed_title.note %}
+                                    <span class="orthodox-calendar-day-week__title-note">{{ parsed_title.note }}</span>
+                                {% endif %}
+                            </a>
+                        {% elseif title_url %}
+                            <a class="{{ title.class }}" href="{{ title_url }}">
+                                <span class="orthodox-calendar-day-week__title-main">{{ parsed_title.main }}</span>
+                                {% if parsed_title.note %}
+                                    <span class="orthodox-calendar-day-week__title-note">{{ parsed_title.note }}</span>
+                                {% endif %}
+                            </a>
+                        {% elseif parsed_title_url %}
+                            <div class="{{ title.class }}">
+                                <a class="orthodox-calendar-day-week__title-main orthodox-calendar-day-week__title-main-link" href="{{ parsed_title_url }}">{{ parsed_title.main }}</a>
+                                {% if parsed_title.note %}
+                                    <span class="orthodox-calendar-day-week__title-note">{{ parsed_title.note }}</span>
+                                {% endif %}
+                            </div>
+                        {% else %}
+                            <div class="{{ title.class }}">
+                                <span class="orthodox-calendar-day-week__title-main">{{ parsed_title.main }}</span>
+                                {% if parsed_title.note %}
+                                    <span class="orthodox-calendar-day-week__title-note">{{ parsed_title.note }}</span>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+
+                        {% if loop.first and banner_saint_items and not render_banner_saints_before_titles %}
+                            {% for saint in banner_saint_items %}
+                                {% if saint.details_url %}
+                                    <a class="orthodox-calendar-day-week__title orthodox-calendar-day-week__title--historical" href="{{ saint.details_url }}">{{ saint.name }}</a>
+                                {% else %}
+                                    <div class="orthodox-calendar-day-week__title orthodox-calendar-day-week__title--historical">{{ saint.name }}</div>
+                                {% endif %}
+                            {% endfor %}
+                        {% endif %}
+                    {% endfor %}
+
+                    {% if unique_titles is empty and banner_saint_items and not render_banner_saints_before_titles %}
+                        {% for saint in banner_saint_items %}
+                            {% if saint.details_url %}
+                                <a class="orthodox-calendar-day-week__title orthodox-calendar-day-week__title--historical" href="{{ saint.details_url }}">{{ saint.name }}</a>
+                            {% else %}
+                                <div class="orthodox-calendar-day-week__title orthodox-calendar-day-week__title--historical">{{ saint.name }}</div>
+                            {% endif %}
+                        {% endfor %}
+                    {% endif %}
+
+                    {% if data.tone or no_wedding %}
+                        <div class="orthodox-calendar-day-week__meta">
+                            {% if data.tone %}
+                                <span class="orthodox-calendar-day-week__meta-item">{{ 'Tone @tone'|t({'@tone': data.tone}) }}</span>
+                            {% endif %}
+                            {% if no_wedding %}
+                                <span class="orthodox-calendar-day-week__meta-item orthodox-calendar-day-week__meta-item--warning">{{ 'Weddings are not celebrated'|t }}</span>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </section>
+            {% endif %}
+
+            <section class="orthodox-calendar-day-fasting orthodox-calendar-day-fasting--panel{{ is_fasting_day ? ' orthodox-calendar-day-fasting--active' : '' }}{{ is_solid_week ? ' orthodox-calendar-day-fasting--solid' : '' }}" aria-label="{{ 'Fast of the day'|t }}">
+                <div class="orthodox-calendar-day-fasting__eyebrow">{{ 'Fast and meal'|t }}</div>
+                <div class="orthodox-calendar-day-fasting__value">
+                    {% if is_fasting_day and fasting_description %}
+                        <a href="{{ path('orthodox_calendar.fasting_calendar') }}">{{ fasting_description }}</a>{% if fasting_allowed_food %}. {{ fasting_allowed_food|capitalize }}{% endif %}
+                    {% else %}
+                        {{ fasting_description }}{% if fasting_allowed_food %}. {{ fasting_allowed_food|capitalize }}{% endif %}
+                    {% endif %}
+                </div>
+            </section>
+
+            <div class="orthodox-calendar-day-feast-panel__bottom-ornament" aria-hidden="true">
+                <span class="orthodox-calendar-day-feast-panel__dot"></span>
+                <span class="orthodox-calendar-day-feast-panel__segment"></span>
+                <span class="orthodox-calendar-day-feast-panel__dot"></span>
+                <span class="orthodox-calendar-day-feast-panel__segment"></span>
+                <span class="orthodox-calendar-day-feast-panel__dot"></span>
+            </div>
+        </div>
+    </section>
+
+    {% if saint_groups %}
+        <section class="orthodox-calendar-day-saints" aria-label="{{ 'Saints of the day'|t }}">
+            <div class="orthodox-calendar-day-saints__header orthodox-calendar-day-saints__header--ornament" aria-hidden="true">
+                <span class="orthodox-calendar-day-saints__header-line orthodox-calendar-day-saints__header-line--left"></span>
+                <span class="orthodox-calendar-day-saints__header-cross">{{ orthodox_cross() }}</span>
+                <span class="orthodox-calendar-day-saints__header-line orthodox-calendar-day-saints__header-line--right"></span>
+            </div>
+            <ul class="orthodox-calendar-day-saints__list">
+                {% set confessors_header_rendered = false %}
+                {% set icons_header_rendered = false %}
+                {% for group in saint_groups %}
+                    {% set is_confessors_group = group.type_id == 19 %}
+                    {% set is_icon_group = group.type_id == 10000 %}
+                    {% set should_render_confessors_header = is_confessors_group and not confessors_header_rendered %}
+                    {% set should_render_icons_header = is_icon_group and theotokos_icon_items and not icons_header_rendered %}
+                    {% set should_render_section_header = should_render_confessors_header or should_render_icons_header %}
+
+                    {% if not loop.first and not should_render_section_header %}
+                        <li class="orthodox-calendar-day-saints__separator" aria-hidden="true"></li>
+                    {% endif %}
+
+                    {% if should_render_section_header %}
+                        <li class="orthodox-calendar-day-saints__section-header">
+                            <h3 class="visually-hidden">
+                                {{ should_render_confessors_header ? 'New Martyrs and Confessors of the Russian Church'|t : 'Icons of the Mother of God'|t }}
+                            </h3>
+                            <div class="orthodox-calendar-day-saints__header orthodox-calendar-day-saints__header--ornament" aria-hidden="true">
+                                <span class="orthodox-calendar-day-saints__header-line orthodox-calendar-day-saints__header-line--left"></span>
+                                <span class="orthodox-calendar-day-saints__header-cross">{{ orthodox_cross() }}</span>
+                                <span class="orthodox-calendar-day-saints__header-line orthodox-calendar-day-saints__header-line--right"></span>
+                            </div>
+                        </li>
+                        {% if should_render_confessors_header %}
+                            {% set confessors_header_rendered = true %}
+                        {% endif %}
+                        {% if should_render_icons_header %}
+                            {% set icons_header_rendered = true %}
+                        {% endif %}
+                    {% endif %}
+
+                    {% if should_render_icons_header and theotokos_icon_items %}
+                        <li class="orthodox-calendar-day-saints__gallery">
+                            {{ _self.render_icon_gallery(theotokos_icon_items, 'day-theotokos', 'Gallery of icons of the Mother of God'|t, '') }}
+                        </li>
+                    {% endif %}
+
+                    {% if group.render_saints|default(true) %}
+                        <li class="orthodox-calendar-day-saints__group">
+                            <ul class="orthodox-calendar-day-saints__group-list">
+                                {% for saint in group.saints %}
+                                    {% if saint.render_in_list|default(true) and saint.is_group|default(false) %}
+                                        <li class="orthodox-calendar-day-saints__item orthodox-calendar-day-saints__item--regular">
+                                            <span class="orthodox-calendar-day-saints__dot" aria-hidden="true"></span>
+                                            <span class="orthodox-calendar-day-saints__names">
+                                                {%- for member in saint.members -%}
+                                                    {{ member.separator }}
+                                                    {%- if member.details_url -%}
+                                                        <a class="orthodox-calendar-day-saints__name orthodox-calendar-day-saints__name-link" href="{{ member.details_url }}">{{ member.name }}</a>
+                                                    {%- else -%}
+                                                        <span class="orthodox-calendar-day-saints__name">{{ member.name }}</span>
+                                                    {%- endif -%}
+                                                {%- endfor -%}
+                                            </span>
+                                        </li>
+                                    {% elseif saint.render_in_list|default(true) %}
+                                        <li class="orthodox-calendar-day-saints__item orthodox-calendar-day-saints__item--regular">
+                                            <span class="orthodox-calendar-day-saints__dot" aria-hidden="true"></span>
+                                            {% if saint.details_url %}
+                                                <a class="orthodox-calendar-day-saints__name orthodox-calendar-day-saints__name-link" href="{{ saint.details_url }}">{{ saint.name }}</a>
+                                            {% else %}
+                                                <span class="orthodox-calendar-day-saints__name">{{ saint.name }}</span>
+                                            {% endif %}
+                                        </li>
+                                    {% endif %}
+                                {% endfor %}
+                            </ul>
+                        </li>
+                    {% endif %}
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+
+    {% if saint_icon_items %}
+        <section class="orthodox-calendar-day-icons" aria-label="{{ 'Icons of the saints of the day'|t }}">
+            <div class="orthodox-calendar-day-saints__header orthodox-calendar-day-saints__header--ornament" aria-hidden="true">
+                <span class="orthodox-calendar-day-saints__header-line orthodox-calendar-day-saints__header-line--left"></span>
+                <span class="orthodox-calendar-day-saints__header-cross">{{ orthodox_cross() }}</span>
+                <span class="orthodox-calendar-day-saints__header-line orthodox-calendar-day-saints__header-line--right"></span>
+            </div>
+            {{ _self.render_icon_gallery(saint_icon_items, 'day-saints', 'Icon gallery of the day'|t, '') }}
+        </section>
+    {% endif %}
+
+    {{ additional_sections }}
+
+    {% if feast_icon_items or theotokos_icon_items or saint_icon_items %}
+        {{ _self.render_icon_viewer() }}
+        {{ _self.render_icon_tooltip() }}
+    {% endif %}
+</div>
+{% if calendar_block %}
+    <aside class="orthodox-calendar-page__month" aria-label="{{ 'Choose a calendar day'|t }}">
+        {{ calendar_block }}
+    </aside>
+{% endif %}

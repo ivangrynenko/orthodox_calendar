@@ -1,0 +1,180 @@
+orthodox_calendar.proxy:
+  path: "/api/orthodox-calendar/proxy/month/{year}/{month}"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\CalendarProxyController::proxyMonth'
+  requirements:
+    _permission: "access content"
+    year: '\d{4}'
+    month: '\d{1,2}'
+
+orthodox_calendar.icon_proxy:
+  path: "/api/orthodox-calendar/proxy/icon/{source_id}/{file_id}/{extension}"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\CalendarProxyController::proxyIcon'
+  requirements:
+    _permission: "access content"
+    source_id: '[A-Za-z0-9_-]+'
+    file_id: '[A-Za-z0-9_.-]+'
+    extension: 'jpe?g|png|webp|gif'
+
+orthodox_calendar.day_saints:
+  path: "/api/orthodox-calendar/day/{year}/{month}/{day}/saints"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\CalendarSaintDataController::proxyDaySaints'
+  requirements:
+    _permission: "access content"
+    year: '\d{4}'
+    month: '\d{2}'
+    day: '\d{2}'
+
+orthodox_calendar.today:
+  path: "/orthodox-calendar"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\CalendarDayController::todayRedirectPage'
+    _title: "Orthodox Calendar"
+  requirements:
+    _permission: "access content"
+  options:
+    no_cache: TRUE
+
+orthodox_calendar.day:
+  path: "/orthodox-calendar/{year}/{month}/{day}"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\CalendarDayController::view'
+    _title_callback: '\Drupal\orthodox_calendar\Controller\CalendarDayController::getTitle'
+  requirements:
+    _permission: "access content"
+    year: '\d{4}'
+    month: '\d{2}'
+    day: '\d{2}'
+
+orthodox_calendar.saint:
+  path: "/orthodox-calendar/{year}/{month}/{day}/saint/{saint_id}"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\CalendarSaintController::view'
+    _title_callback: '\Drupal\orthodox_calendar\Controller\CalendarSaintController::getTitle'
+  requirements:
+    _permission: "access content"
+    year: '\d{4}'
+    month: '\d{2}'
+    day: '\d{2}'
+    saint_id: '[^/]+'
+
+orthodox_calendar.saint_liturgical_text:
+  path: "/orthodox-calendar/{year}/{month}/{day}/saint/{saint_id}/{text_type}/{text_number}"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\CalendarSaintLiturgicalTextController::view'
+    _title_callback: '\Drupal\orthodox_calendar\Controller\CalendarSaintLiturgicalTextController::getTitle'
+  requirements:
+    _permission: "access content"
+    year: '\d{4}'
+    month: '\d{2}'
+    day: '\d{2}'
+    saint_id: '[^/]+'
+    text_type: 'akathist|canon'
+    text_number: '\d+'
+
+orthodox_calendar.settings:
+  path: "/admin/config/services/orthodox-calendar"
+  defaults:
+    _form: '\Drupal\orthodox_calendar\Form\OrthodoxCalendarSettingsForm'
+    _title: "Orthodox Calendar Settings"
+  requirements:
+    _permission: "administer orthodox calendar configuration"
+
+orthodox_calendar.icon_sync_status:
+  path: "/admin/config/services/orthodox-calendar/icon-sync"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\IconSyncStatusController::view'
+    _title: "Orthodox Calendar Icon Sync"
+  requirements:
+    _permission: "administer orthodox calendar configuration"
+
+orthodox_calendar.icon_sync_activity:
+  path: "/admin/config/services/orthodox-calendar/icon-sync/activity"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\IconSyncActivityController::view'
+    _title: "Orthodox Calendar Icon Sync Activity"
+  requirements:
+    _permission: "administer orthodox calendar configuration"
+
+orthodox_calendar.icon_sync_actions:
+  path: "/admin/config/services/orthodox-calendar/icon-sync/actions"
+  defaults:
+    _form: '\Drupal\orthodox_calendar\Form\IconSyncActionsForm'
+    _title: "Orthodox Calendar Icon Sync Actions"
+  requirements:
+    _permission: "administer orthodox calendar configuration"
+
+orthodox_calendar.great_lent:
+  path: "/orthodox-calendar/great-lent"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\EasterController::view'
+    _title_callback: '\Drupal\orthodox_calendar\Controller\EasterController::getTitle'
+  requirements:
+    _permission: "access content"
+
+orthodox_calendar.types_of_lent:
+  path: "/orthodox-calendar/fasting-types"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\LentTypesController::view'
+    _title_callback: '\Drupal\orthodox_calendar\Controller\LentTypesController::getTitle'
+  requirements:
+    _permission: "access content"
+
+orthodox_calendar.fasting_calendar:
+  path: "/orthodox-calendar/calendar-postov"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\FastingCalendarController::view'
+    _title_callback: '\Drupal\orthodox_calendar\Controller\FastingCalendarController::getTitle'
+  requirements:
+    _permission: "access content"
+
+orthodox_calendar.fasting_calendar_old_slug_redirect:
+  path: "/orthodox-calendar/kalendar-postov-i-trapez"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\FastingCalendarController::redirectFromLegacyPath'
+  requirements:
+    _permission: "access content"
+
+orthodox_calendar.fasting_calendar_legacy_redirect:
+  path: "/kalendar-postov-i-trapez"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\FastingCalendarController::redirectFromLegacyPath'
+  requirements:
+    _permission: "access content"
+
+orthodox_calendar.great_lent_legacy_redirect:
+  path: "/great-lent"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\EasterController::redirectFromLegacyPath'
+  requirements:
+    _permission: "access content"
+
+orthodox_calendar.types_of_lent_old_path_redirect:
+  path: "/fasting-types"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\LentTypesController::redirectFromLegacyPath'
+  requirements:
+    _permission: "access content"
+
+orthodox_calendar.types_of_lent_legacy_redirect:
+  path: "/types-of-lent"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\LentTypesController::redirectFromLegacyPath'
+  requirements:
+    _permission: "access content"
+
+orthodox_calendar.types_of_lent_translit_redirect:
+  path: "/postnyj-den"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\LentTypesController::redirectFromTransliteration'
+  requirements:
+    _permission: "access content"
+
+orthodox_calendar.pasha_redirect:
+  path: "/pasha"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar\Controller\EasterController::redirectFromPasha'
+  requirements:
+    _permission: "access content"

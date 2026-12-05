@@ -1,0 +1,311 @@
+<?php
+
+/**
+ * @file
+ * Install and update hooks for orthodox_calendar.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_schema().
+ *
+ * @phpstan-return array<string, array<string, mixed>>
+ */
+function orthodox_calendar_schema(): array {
+  return orthodox_calendar_icon_sync_schema_definitions();
+}
+
+/**
+ * Creates icon sync tables for existing installs.
+ */
+function orthodox_calendar_update_10001(): void {
+  $schema = \Drupal::database()->schema();
+  foreach (orthodox_calendar_icon_sync_schema_definitions() as $table => $definition) {
+    if (!$schema->tableExists($table)) {
+      $schema->createTable($table, $definition);
+    }
+  }
+}
+
+/**
+ * Adds icon sync settings defaults for existing installs.
+ */
+function orthodox_calendar_update_10002(): void {
+  $config = \Drupal::configFactory()->getEditable('orthodox_calendar.settings');
+  $defaults = [
+    'icon_sync_cron_limit' => 10,
+    'icon_sync_log_retention_days' => 30,
+    'icon_sync_batch_chunk' => 25,
+  ];
+
+  foreach ($defaults as $key => $value) {
+    if ($config->get($key) === NULL) {
+      $config->set($key, $value);
+    }
+  }
+
+  $config->save(TRUE);
+}
+
+/**
+ * Expands icon registry rows to support multiple icon variants per source.
+ */
+function orthodox_calendar_update_10003(): void {
+  $schema = \Drupal::database()->schema();
+  $table = 'orthodox_calendar_icon_registry';
+
+  if (!$schema->tableExists($table) || $schema->fieldExists($table, 'icon_delta')) {
+    return;
+  }
+
+  $schema->addField($table, 'icon_delta', [
+    'type' => 'int',
+    'unsigned' => TRUE,
+    'not null' => TRUE,
+    'default' => 0,
+  ]);
+
+  try {
+    $schema->dropUniqueKey($table, 'source_key');
+  }
+  catch (\Throwable) {
+  }
+
+  $schema->addUniqueKey($table, 'source_variant', ['source_type', 'source_id', 'icon_delta']);
+}
+
+/**
+ * Expands the icon registry label column to preserve long saint names.
+ */
+function orthodox_calendar_update_10004(): void {
+  $schema = \Drupal::database()->schema();
+  $table = 'orthodox_calendar_icon_registry';
+
+  if (!$schema->tableExists($table) || !$schema->fieldExists($table, 'label')) {
+    return;
+  }
+
+  $definition = orthodox_calendar_icon_sync_schema_definitions()[$table]['fields']['label'];
+  $schema->changeField($table, 'label', 'label', $definition);
+}
+
+/**
+ * Removes the obsolete "discover tomorrow during cron" icon sync setting.
+ */
+function orthodox_calendar_update_10005(): void {
+  \Drupal::configFactory()
+    ->getEditable('orthodox_calendar.settings')
+    ->clear('icon_sync_include_tomorrow')
+    ->save(TRUE);
+}
+
+/**
+ * Adds the day-page month block and saint page publication settings.
+ */
+function orthodox_calendar_update_10006(): void {
+  $config = \Drupal::configFactory()->getEditable('orthodox_calendar.settings');
+  if ($config->get('day_page_embed_month_block') === NULL) {
+    $config->set('day_page_embed_month_block', FALSE);
+  }
+  if ($config->get('saint_pages_public_indexable') === NULL) {
+    $config->set('saint_pages_public_indexable', TRUE);
+  }
+  $config->save(TRUE);
+}
+
+/**
+ * Returns schema definitions for icon sync support tables.
+ *
+ * @return array<string, array<string, mixed>>
+ *   Schema definitions keyed by table name.
+ */
+function orthodox_calendar_icon_sync_schema_definitions(): array {
+  return [
+    'orthodox_calendar_icon_registry' => [
+      'description' => 'Tracks local synchronization state for Orthodox Calendar icons.',
+      'fields' => [
+        'id' => [
+          'type' => 'serial',
+          'not null' => TRUE,
+        ],
+        'source_type' => [
+          'type' => 'varchar',
+          'length' => 32,
+          'not null' => TRUE,
+        ],
+        'source_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'icon_delta' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+          'default' => 0,
+        ],
+        'label' => [
+          'type' => 'varchar',
+          'length' => 1024,
+          'not null' => FALSE,
+        ],
+        'remote_url' => [
+          'type' => 'text',
+          'size' => 'big',
+          'not null' => FALSE,
+        ],
+        'relative_local_url' => [
+          'type' => 'varchar',
+          'length' => 1024,
+          'not null' => FALSE,
+        ],
+        'local_uri' => [
+          'type' => 'varchar',
+          'length' => 1024,
+          'not null' => FALSE,
+        ],
+        'status' => [
+          'type' => 'varchar',
+          'length' => 32,
+          'not null' => TRUE,
+          'default' => 'discovered',
+        ],
+        'attempt_count' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+          'default' => 0,
+        ],
+        'last_error' => [
+          'type' => 'text',
+          'size' => 'big',
+          'not null' => FALSE,
+        ],
+        'last_seen_at' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => FALSE,
+        ],
+        'last_attempted_at' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => FALSE,
+        ],
+        'last_success_at' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => FALSE,
+        ],
+        'created_at' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+        'updated_at' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+      ],
+      'primary key' => ['id'],
+      'unique keys' => [
+        'source_variant' => ['source_type', 'source_id', 'icon_delta'],
+      ],
+      'indexes' => [
+        'status' => ['status'],
+        'updated_at' => ['updated_at'],
+      ],
+    ],
+    'orthodox_calendar_icon_activity' => [
+      'description' => 'Activity log for Orthodox Calendar icon sync operations.',
+      'fields' => [
+        'id' => [
+          'type' => 'serial',
+          'not null' => TRUE,
+        ],
+        'source_type' => [
+          'type' => 'varchar',
+          'length' => 32,
+          'not null' => FALSE,
+        ],
+        'source_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => FALSE,
+        ],
+        'event_type' => [
+          'type' => 'varchar',
+          'length' => 64,
+          'not null' => TRUE,
+        ],
+        'status' => [
+          'type' => 'varchar',
+          'length' => 32,
+          'not null' => FALSE,
+        ],
+        'message' => [
+          'type' => 'text',
+          'size' => 'big',
+          'not null' => TRUE,
+        ],
+        'context' => [
+          'type' => 'text',
+          'size' => 'big',
+          'not null' => FALSE,
+        ],
+        'created_at' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+      ],
+      'primary key' => ['id'],
+      'indexes' => [
+        'event_type' => ['event_type'],
+        'status' => ['status'],
+        'created_at' => ['created_at'],
+      ],
+    ],
+    'orthodox_calendar_icon_staging' => [
+      'description' => 'Temporary staged work items for icon sync UI batches.',
+      'fields' => [
+        'id' => [
+          'type' => 'serial',
+          'not null' => TRUE,
+        ],
+        'batch_id' => [
+          'type' => 'varchar',
+          'length' => 64,
+          'not null' => TRUE,
+        ],
+        'operation' => [
+          'type' => 'varchar',
+          'length' => 32,
+          'not null' => TRUE,
+        ],
+        'payload' => [
+          'type' => 'text',
+          'size' => 'big',
+          'not null' => FALSE,
+        ],
+        'processed' => [
+          'type' => 'int',
+          'size' => 'tiny',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+          'default' => 0,
+        ],
+        'created_at' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+      ],
+      'primary key' => ['id'],
+      'indexes' => [
+        'batch_processed' => ['batch_id', 'processed'],
+      ],
+    ],
+  ];
+}

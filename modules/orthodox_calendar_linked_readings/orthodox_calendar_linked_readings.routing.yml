@@ -1,0 +1,7 @@
+orthodox_calendar_linked_readings.lookup:
+  path: "/api/orthodox-calendar/readings"
+  defaults:
+    _controller: '\Drupal\orthodox_calendar_linked_readings\Controller\LinkedReadingController::lookup'
+  requirements:
+    # The repository evaluates every candidate as anonymous before output.
+    _access: 'TRUE'

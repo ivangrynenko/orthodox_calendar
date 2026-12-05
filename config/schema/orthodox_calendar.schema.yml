@@ -1,0 +1,22 @@
+orthodox_calendar.settings:
+  type: config_object
+  label: "Orthodox Calendar Settings"
+  mapping:
+    api_url:
+      type: string
+      label: "API URL"
+    saint_pages_public_indexable:
+      type: boolean
+      label: "Saint pages public and indexable"
+    icon_sync_cron_limit:
+      type: integer
+      label: "Icon sync cron limit"
+    icon_sync_log_retention_days:
+      type: integer
+      label: "Icon sync activity retention in days"
+    icon_sync_batch_chunk:
+      type: integer
+      label: "Icon sync batch chunk size"
+    day_page_embed_month_block:
+      type: boolean
+      label: "Render the month calendar block inside the day page"

@@ -1,0 +1,60 @@
+<?php
+
+/**
+ * @file
+ * Orthodox Calendar Algolia integration hooks.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_cron().
+ */
+function orthodox_calendar_algolia_cron(): void {
+  \Drupal::service('orthodox_calendar_algolia.sync_manager')->runCron();
+}
+
+/**
+ * Implements hook_orthodox_calendar_page_build_alter().
+ *
+ * Adds the canonical link, description and Open Graph metadata that the
+ * Algolia records are built from, so search results and page heads agree.
+ */
+function orthodox_calendar_algolia_orthodox_calendar_page_build_alter(array &$build, array $context): void {
+  /** @var \Drupal\orthodox_calendar_algolia\Service\CalendarMetadataBuilder $builder */
+  $builder = \Drupal::service('orthodox_calendar_algolia.metadata_builder');
+  $year = (string) ($context['year'] ?? '');
+  $month = (string) ($context['month'] ?? '');
+  $day = (string) ($context['day'] ?? '');
+  $payload = is_array($context['payload'] ?? NULL) ? $context['payload'] : [];
+
+  $metadata = match ($context['page'] ?? NULL) {
+    'landing' => $builder->buildLandingMetadata(),
+    'day' => $builder->buildDayMetadata($year, $month, $day, $context['day_data'] ?? []),
+    'saint' => $builder->buildSaintMetadata(
+      $year,
+      $month,
+      $day,
+      $payload['metadata_saint'] ?? [],
+      $payload['metadata_hymnography'] ?? [],
+    ),
+    'liturgical_text' => $builder->buildLiturgicalTextMetadata(
+      $year,
+      $month,
+      $day,
+      $payload['saint'] ?? [],
+      $payload['metadata_title_text'] ?? $payload['text'] ?? [],
+      $payload['metadata_text'] ?? [],
+      (string) ($payload['active_language'] ?? 'ru'),
+    ),
+    default => NULL,
+  };
+  if ($metadata === NULL) {
+    return;
+  }
+
+  $build['#attached']['html_head'] = array_merge(
+    $build['#attached']['html_head'] ?? [],
+    $builder->buildHtmlHeadAttachments($metadata, ($context['page'] ?? NULL) === 'liturgical_text'),
+  );
+}
