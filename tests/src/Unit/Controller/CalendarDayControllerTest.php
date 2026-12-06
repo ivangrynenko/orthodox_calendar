@@ -929,24 +929,6 @@ final class CalendarDayControllerTest extends UnitTestCase {
   }
 
   /**
-   * Verifies the day theme hook exposes banner saint items to Twig.
-   */
-  public function testThemeHookDeclaresBannerSaintItemsVariable(): void {
-    require_once dirname(__DIR__, 4) . '/orthodox_calendar.module';
-
-    $definition = orthodox_calendar_theme([], 'module', 'theme', dirname(__DIR__, 4));
-
-    $this->assertArrayHasKey('orthodox_calendar_day', $definition);
-    $this->assertArrayHasKey('banner_saint_items', $definition['orthodox_calendar_day']['variables']);
-    $this->assertSame([], $definition['orthodox_calendar_day']['variables']['banner_saint_items']);
-    $this->assertArrayHasKey('pentecost_week_banner_title', $definition['orthodox_calendar_day']['variables']);
-    $this->assertNull($definition['orthodox_calendar_day']['variables']['pentecost_week_banner_title']);
-    $this->assertArrayHasKey('feast_icon_items', $definition['orthodox_calendar_day']['variables']);
-    $this->assertSame([], $definition['orthodox_calendar_day']['variables']['feast_icon_items']);
-    $this->assertArrayHasKey('calendar_block', $definition['orthodox_calendar_day']['variables']);
-  }
-
-  /**
    * Verifies a joint commemoration folds into its lead's section.
    */
   public function testBuildSaintGroupsFoldsJointCommemorationIntoLeadSection(): void {

@@ -1,0 +1,7 @@
+name: 'Orthodox Calendar oop hook test'
+type: module
+description: 'Provides class-based alter hooks for calendar integration tests.'
+package: Testing
+core_version_requirement: ^11.4
+dependencies:
+  - orthodox_calendar:orthodox_calendar

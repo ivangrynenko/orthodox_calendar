@@ -1,0 +1,22 @@
+<?php
+
+/**
+ * @file
+ * Tests procedural calendar hook implementations.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_orthodox_calendar_page_build_alter().
+ */
+function orthodox_calendar_test_procedural_orthodox_calendar_page_build_alter(array &$build, array $context): void {
+  $build['#hook_test_calls'][] = ['procedural', $context['page']];
+}
+
+/**
+ * Implements hook_orthodox_calendar_saint_page_context_alter().
+ */
+function orthodox_calendar_test_procedural_orthodox_calendar_saint_page_context_alter(array &$context): void {
+  $context['cache']['tags'][] = 'hook_test:procedural';
+}

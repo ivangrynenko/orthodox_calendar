@@ -3,9 +3,8 @@ type: module
 description: "Provides a JavaScript-driven church calendar block and day pages consuming the calendar API via a same-origin proxy to avoid CORS/CSP issues."
 core_version_requirement: ^11.4
 package: "Custom"
-# The real module path is set in
-# orthodox_calendar_locale_translation_projects_alter(), so the bundled .po
-# file is found under modules/custom or modules/contrib alike.
+# The locale translation projects alter uses the real module path so the
+# bundled .po file is found under either modules/custom or modules/contrib.
 'interface translation project': orthodox_calendar
 'interface translation server pattern': modules/contrib/orthodox_calendar/translations/%project.%language.po
 dependencies:
