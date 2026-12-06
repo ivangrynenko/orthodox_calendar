@@ -62,6 +62,24 @@ orthodox_calendar` (plus any submodules) and `drush cr`.
 The repository is public, so Composer needs no credentials. A GitHub token
 (`COMPOSER_AUTH`) only helps to avoid API rate limits in busy CI.
 
+### Upgrading from 1.0
+
+Rebuild Drupal's caches immediately after updating the package. The cached
+container and theme registry can still point to the old procedural hooks.
+Use `drush deploy`, or run `drush cache:rebuild`, `drush updatedb -y` and
+`drush cache:rebuild` before serving traffic on the updated code.
+
+### Saint icon sidebar
+
+Themes can inject `Drupal\orthodox_calendar\Service\SaintIconSidebarBuilder`
+or use the `orthodox_calendar.saint_icon_sidebar_builder` service. Its
+`build()` method returns the gallery render array for the current saint or
+liturgical text route, or `NULL` when there is no gallery. The theme decides
+which region receives it.
+
+`orthodox_calendar_build_saint_icon_sidebar()` is deprecated from 1.1.0.
+Update theme preprocess code to call the service before upgrading to 2.0.0.
+
 ## Configuration
 
 Settings form: `/admin/config/services/orthodox-calendar` (permission
