@@ -1,5 +1,6 @@
 name: 'Orthodox Calendar procedural hook test'
 type: module
+description: 'Provides procedural alter hooks for calendar integration tests.'
 package: Testing
 core_version_requirement: ^11.4
 dependencies:
