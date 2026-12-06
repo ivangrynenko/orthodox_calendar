@@ -108,6 +108,16 @@ services:
       - '@orthodox_calendar.liturgical_text_row_normalizer'
       - '@orthodox_calendar.saint_page_publication_policy'
 
+  orthodox_calendar.saint_icon_sidebar_builder:
+    class: Drupal\orthodox_calendar\Service\SaintIconSidebarBuilder
+    arguments:
+      - '@current_route_match'
+      - !service_closure '@orthodox_calendar.saint_page_payload_builder'
+      - !service_closure '@orthodox_calendar.saint_liturgical_text_page_payload_builder'
+      - '@string_translation'
+
+  Drupal\orthodox_calendar\Service\SaintIconSidebarBuilder: '@orthodox_calendar.saint_icon_sidebar_builder'
+
   orthodox_calendar.icon_registry_repository:
     class: Drupal\orthodox_calendar\Service\IconRegistryRepository
     arguments:
