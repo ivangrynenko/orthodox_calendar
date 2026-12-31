@@ -211,3 +211,11 @@ services:
       - '@orthodox_calendar.icon_queue_processor'
       - '@config.factory'
       - '@messenger'
+
+  orthodox_calendar.legacy_icon_redirect_subscriber:
+    class: Drupal\orthodox_calendar\EventSubscriber\LegacyIconRedirectSubscriber
+    arguments:
+      - '@orthodox_calendar.icon_registry_repository'
+      - '@orthodox_calendar.icon_path_resolver'
+    tags:
+      - { name: event_subscriber }
