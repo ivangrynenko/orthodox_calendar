@@ -69,11 +69,15 @@ jobs:
 
       - name: Create Drupal harness
         run: |
-          composer create-project drupal/recommended-project:^11.4 drupal --no-interaction --no-progress
-          composer -d drupal require --dev drupal/core-dev:^11.4 -W --no-interaction --no-progress
-          # Submodule unit tests mock classes from these contrib dependencies
-          # (e.g. the Algolia SDK pulled in by search_api_algolia).
-          composer -d drupal require drupal/search_api_algolia:^3.1 drupal/simple_sitemap:^4.1 -W --no-interaction --no-progress
+          # Keep the web root and scaffold, but resolve against core's supported
+          # dependency ranges so Composer can select patched transitive releases.
+          composer create-project drupal/recommended-project:^11.4 drupal --no-install --no-interaction --no-progress
+          composer -d drupal remove drupal/core-recommended --no-update --no-interaction
+          composer -d drupal require drupal/core:^11.4 --no-update --no-interaction
+          composer -d drupal require --dev drupal/core-dev:^11.4 --no-update --no-interaction
+          # Submodule tests mock classes from these contrib dependencies.
+          composer -d drupal require drupal/search_api_algolia:^3.1 drupal/simple_sitemap:^4.1 --no-update --no-interaction
+          composer -d drupal update --no-interaction --no-progress
 
       - name: Place module in harness
         run: |
