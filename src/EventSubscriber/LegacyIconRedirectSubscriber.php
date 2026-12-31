@@ -75,7 +75,12 @@ final class LegacyIconRedirectSubscriber implements EventSubscriberInterface {
 
     $url = parse_url($style->buildUrl($uri));
     if (!empty($url['path']) && !empty($url['query'])) {
-      $event->setResponse(new LocalRedirectResponse($url['path'] . '?' . $url['query']));
+      // The image route only varies by style and scheme. Drupal moves the
+      // filename into the query, so caching by route would mix up icons.
+      $redirect = new LocalRedirectResponse($url['path'] . '?' . $url['query']);
+      $redirect->getCacheableMetadata()->setCacheMaxAge(0);
+      $redirect->headers->set('Cache-Control', 'private, no-store');
+      $event->setResponse($redirect);
     }
   }
 
