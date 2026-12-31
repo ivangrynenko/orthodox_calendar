@@ -979,6 +979,13 @@ class CalendarApiService {
   }
 
   /**
+   * Guzzle 8 exposes getResponse() only on exceptions with an HTTP response.
+   */
+  private function requestExceptionResponse(RequestException $exception): ?ResponseInterface {
+    return method_exists($exception, 'getResponse') ? $exception->getResponse() : NULL;
+  }
+
+  /**
    * Logs a request failure with URL path, status code, and Cloudflare metadata.
    *
    * @param string $context
@@ -989,7 +996,7 @@ class CalendarApiService {
    *   Request exception.
    */
   private function logApiRequestException(string $context, string $url, RequestException $exception): void {
-    $response = $exception->getResponse();
+    $response = $this->requestExceptionResponse($exception);
     $status = $response instanceof ResponseInterface ? (string) $response->getStatusCode() : 'n/a';
     $cfRay = $response instanceof ResponseInterface && $response->hasHeader('cf-ray')
       ? $response->getHeaderLine('cf-ray')

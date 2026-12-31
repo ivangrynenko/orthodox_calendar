@@ -215,7 +215,7 @@ trait CalendarHymnographyApiTrait {
       if ($logFailure) {
         $this->logApiRequestException('Orthodox Calendar hymnography API', $url, $e);
       }
-      $errorResponse = $e->getResponse();
+      $errorResponse = $this->requestExceptionResponse($e);
 
       // No response at all means a transport failure such as DNS, TLS or the
       // 10 second timeout: nothing about it points at an individual ID.

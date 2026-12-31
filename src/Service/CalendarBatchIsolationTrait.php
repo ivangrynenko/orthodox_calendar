@@ -52,7 +52,7 @@ trait CalendarBatchIsolationTrait {
       return $this->buildRequestOutcome($url, $context, $this->mapSaintKeyedItems($items), $response);
     }
     catch (RequestException $e) {
-      return $this->buildRequestOutcome($url, $context, NULL, $e->getResponse(), $e);
+      return $this->buildRequestOutcome($url, $context, NULL, $this->requestExceptionResponse($e), $e);
     }
     catch (\Exception $e) {
       return $this->buildRequestOutcome($url, $context, NULL, NULL, $e);
