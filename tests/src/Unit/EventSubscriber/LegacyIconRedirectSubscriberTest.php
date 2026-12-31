@@ -61,7 +61,10 @@ final class LegacyIconRedirectSubscriberTest extends UnitTestCase {
     (new LegacyIconRedirectSubscriber($registry, $paths))->onResponse($event);
 
     if ($redirect) {
-      $this->assertTrue($event->getResponse()->isRedirect('/current.jpg?itok=new'));
+      $response = $event->getResponse();
+      $this->assertTrue($response->isRedirect('/current.jpg?itok=new'));
+      $this->assertSame(0, $response->getCacheableMetadata()->getCacheMaxAge());
+      $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
     }
     else {
       $this->assertSame($original, $event->getResponse());
