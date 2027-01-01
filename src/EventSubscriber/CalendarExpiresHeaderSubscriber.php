@@ -16,12 +16,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
 /**
  * Turns the bubbled max-age of calendar responses into HTTP expiry headers.
  *
- * Internal Page Cache and reverse proxies ignore render max-age. Responses
- * that render calendar data (the day page, or any page with the month block)
- * carry a finite max-age: the next day-cache refresh or the next site
- * midnight. This subscriber copies that lifetime into Expires and caps
- * Cache-Control max-age/s-maxage, so a cached page never shows the wrong
- * "today" or stale day data.
+ * Internal Page Cache and reverse proxies ignore render max-age. Keep the
+ * lifetime of rendered calendar data aligned with its API refresh interval.
  */
 final class CalendarExpiresHeaderSubscriber implements EventSubscriberInterface {
 

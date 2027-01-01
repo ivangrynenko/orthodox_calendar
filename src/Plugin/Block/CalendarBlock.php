@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\orthodox_calendar\Plugin\Block;
 
 use Drupal\Core\Block\Attribute\Block;
-use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Block\BlockBase;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
@@ -42,8 +41,6 @@ final class CalendarBlock extends BlockBase implements ContainerFactoryPluginInt
    *   URL generator service.
    * @param \Drupal\Core\Language\LanguageManagerInterface $languageManager
    *   The interface language manager.
-   * @param \Drupal\Component\Datetime\TimeInterface $time
-   *   Provides the current request timestamp.
    */
   public function __construct(
     array $configuration,
@@ -53,7 +50,6 @@ final class CalendarBlock extends BlockBase implements ContainerFactoryPluginInt
     protected ConfigFactoryInterface $configFactory,
     protected UrlGeneratorInterface $urlGenerator,
     protected LanguageManagerInterface $languageManager,
-    protected TimeInterface $time,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
@@ -75,7 +71,6 @@ final class CalendarBlock extends BlockBase implements ContainerFactoryPluginInt
       $container->get('config.factory'),
       $container->get('url_generator'),
       $container->get('language_manager'),
-      $container->get('datetime.time'),
     );
   }
 
@@ -128,7 +123,6 @@ final class CalendarBlock extends BlockBase implements ContainerFactoryPluginInt
    */
   public function build(): array {
     $settingsConfig = $this->configFactory->get('orthodox_calendar.settings');
-    $today = $this->getSiteToday();
 
     return [
       'wrapper' => [
@@ -149,12 +143,6 @@ final class CalendarBlock extends BlockBase implements ContainerFactoryPluginInt
               $this->languageManager->getCurrentLanguage()->getId(),
             ),
             'day_url_template' => $this->getDayUrlTemplate(),
-            'today_date' => $today->format('Y-m-d'),
-            'today_url' => $this->getDayUrl(
-              $today->format('Y'),
-              $today->format('m'),
-              $today->format('d'),
-            ),
             'related_urls' => [
               'fasting' => $this->toRootRelativeUrl($this->urlGenerator->generate(
                 'orthodox_calendar.fasting_calendar',
@@ -176,38 +164,9 @@ final class CalendarBlock extends BlockBase implements ContainerFactoryPluginInt
         ],
         'tags' => $this->mergeCacheValues([
           $this->calendarApi->cacheTag(),
-          'config:system.date',
         ], $settingsConfig->getCacheTags()),
-        'max-age' => max(
-          1,
-          $today->modify('tomorrow')->setTime(0, 0)->getTimestamp()
-            - $today->getTimestamp(),
-        ),
       ],
     ];
-  }
-
-  /**
-   * Returns today's date in the configured site timezone.
-   */
-  private function getSiteToday(): \DateTimeImmutable {
-    $timezoneName = $this->configFactory->get('system.date')->get('timezone.default');
-    $timezone = new \DateTimeZone(is_string($timezoneName) && $timezoneName !== ''
-      ? $timezoneName
-      : 'UTC');
-
-    return (new \DateTimeImmutable('@' . $this->time->getRequestTime()))
-      ->setTimezone($timezone);
-  }
-
-  /**
-   * Builds a root-relative day URL.
-   */
-  private function getDayUrl(string $year, string $month, string $day): string {
-    return $this->toRootRelativeUrl($this->urlGenerator->generate(
-      'orthodox_calendar.day',
-      ['year' => $year, 'month' => $month, 'day' => $day],
-    ));
   }
 
   /**

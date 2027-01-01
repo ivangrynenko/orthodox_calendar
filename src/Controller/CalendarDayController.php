@@ -113,11 +113,6 @@ class CalendarDayController extends ControllerBase {
         'library' => [
           'orthodox_calendar/today_redirect',
         ],
-        'drupalSettings' => [
-          'orthodoxCalendarToday' => [
-            'targetUrl' => $todayUrl,
-          ],
-        ],
         'http_header' => [
           ['X-Drupal-Cache-Max-Age', '0'],
         ],

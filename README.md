@@ -17,6 +17,12 @@ Drupal 11 integration for the Orthodox calendar API at
 - Icon sync: icons are discovered from the API, downloaded through a queue and
   managed at `/admin/config/services/orthodox-calendar/icon-sync`.
 
+The month block and calendar entry route use the visitor's browser clock for
+Today. The block can be cached without embedding a date. Its marker updates at
+local midnight and when a tab resumes. Explicit day URLs and manually selected
+months stay in view. The API and origin caches still supply calendar data.
+Without JavaScript the uncached entry page links to the site-timezone day.
+
 Requires Drupal core block and image modules.
 
 ## Submodules

@@ -186,14 +186,68 @@
         currentDate: activeDate
           ? new Date(activeDate.getFullYear(), activeDate.getMonth(), 1)
           : new Date(now.getFullYear(), now.getMonth(), 1),
-        activeDate: activeDate,
+        activeDate,
+        followToday: !activeDate,
       };
 
       this.fetchAndRender();
+      this.onClockChange = () => this.refreshToday();
+      window.addEventListener('pageshow', this.onClockChange);
+      document.addEventListener('visibilitychange', this.onClockChange);
+      this.scheduleMidnight(now);
+    }
+
+    scheduleMidnight(now) {
+      window.clearTimeout(this.midnightTimer);
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      this.midnightTimer = window.setTimeout(this.onClockChange, midnight - now);
+    }
+
+    refreshToday() {
+      const today = this.getTodayDate();
+      this.scheduleMidnight(today);
+      if (this.state.followToday && !this.isDisplayedMonth(today)) {
+        this.state.currentDate = new Date(today.getFullYear(), today.getMonth(), 1);
+        this.fetchAndRender();
+        return;
+      }
+
+      // Keep focus and tooltips intact. No API call is needed to move the marker.
+      const iso = this.formatIsoDate(today);
+      this.container.querySelectorAll('.js-orthodox-calendar-day').forEach((day) => {
+        const current = day.dataset.date === iso;
+        day.classList.toggle('orthodox-calendar__day--today', current);
+        if (day.dataset.active === 'true') {
+          day.classList.toggle('orthodox-calendar__day--active', !current);
+        }
+      });
+      const button = this.container.querySelector('.js-orthodox-calendar-today');
+      if (button) {
+        const disabled = this.isTodayButtonDisabled(today);
+        button.disabled = disabled;
+        button.setAttribute('aria-disabled', String(disabled));
+        button.classList.toggle('orthodox-calendar__today-btn--disabled', disabled);
+      }
+    }
+
+    destroy() {
+      this.renderRequestId++;
+      window.clearTimeout(this.midnightTimer);
+      window.removeEventListener('pageshow', this.onClockChange);
+      document.removeEventListener('visibilitychange', this.onClockChange);
+    }
+
+    isDisplayedMonth(date) {
+      return this.state.currentDate.getFullYear() === date.getFullYear()
+        && this.state.currentDate.getMonth() === date.getMonth();
+    }
+
+    isTodayButtonDisabled(today) {
+      return this.isDisplayedMonth(today) && Boolean(this.state.activeDate && this.isSameDay(this.state.activeDate, today));
     }
 
     getActiveDateFromPath() {
-      const pathParts = window.location.pathname.split('/');
+      const pathParts = window.location.pathname.replace(/\/+$/, '').split('/');
       // Path format: /orthodox-calendar/YYYY/MM/DD
       if (pathParts.length >= 5 && pathParts[pathParts.length - 4] === 'orthodox-calendar') {
         const y = parseInt(pathParts[pathParts.length - 3], 10);
@@ -275,10 +329,6 @@
       const nextMonthLabel = this.getMonthYearLabel(nextMonthDate);
       const prevMonthTooltip = this.t('Previous month: @month', {'@month': prevMonthLabel}, 'Предыдущий месяц: @month');
       const nextMonthTooltip = this.t('Next month: @month', {'@month': nextMonthLabel}, 'Следующий месяц: @month');
-      const isOnTodayPath = Boolean(this.state.activeDate && this.isSameDay(this.state.activeDate, today));
-      const isCurrentMonthToday = this.state.currentDate.getFullYear() === today.getFullYear()
-        && this.state.currentDate.getMonth() === today.getMonth();
-      const isTodayButtonDisabled = isOnTodayPath && isCurrentMonthToday;
 
       const calendar = document.createElement('div');
       calendar.className = 'orthodox-calendar';
@@ -316,7 +366,7 @@
       metaActions.className = 'orthodox-calendar__meta-actions';
       const headerActions = document.createElement('div');
       headerActions.className = 'orthodox-calendar__header-actions orthodox-calendar__header-actions--below-grid';
-      headerActions.appendChild(this.createTodayButton(isTodayButtonDisabled));
+      headerActions.appendChild(this.createTodayButton(this.isTodayButtonDisabled(today)));
       metaActions.appendChild(headerActions);
       meta.append(metaActions, this.createRelatedLinks());
       const webmasterLink = this.createWebmasterLink();
@@ -407,6 +457,9 @@
           const adjacentClasses = ['orthodox-calendar__day', 'orthodox-calendar__day--adjacent'];
           if (isSunday) {
             adjacentClasses.push('orthodox-calendar__day--sunday');
+          }
+          if (this.isSameDay(adjacentDate, today)) {
+            adjacentClasses.push('orthodox-calendar__day--today');
           }
           const adjacentDateStr = this.formatIsoDate(adjacentDate);
           const helpers = window.OrthodoxCalendarHelpers;
@@ -504,7 +557,8 @@
           return true;
         });
 
-        if (isActive && !isToday && !isHolyWeekDay && !hasRegularEvent) {
+        const highlightActive = isActive && !isHolyWeekDay && !hasRegularEvent;
+        if (highlightActive && !isToday) {
           classes.push('orthodox-calendar__day--active');
         }
 
@@ -581,6 +635,7 @@
           className: classes.join(' '),
           ariaLabel,
           date: dateStr,
+          highlightActive,
           tooltipData,
           label: dayNumber,
         }));
@@ -604,6 +659,9 @@
       link.className = options.className;
       link.setAttribute('aria-label', options.ariaLabel);
       link.dataset.date = options.date;
+      if (options.highlightActive) {
+        link.dataset.active = 'true';
+      }
       link.dataset.dateLabel = options.tooltipData.dateLabel;
       link.dataset.julianLabel = options.tooltipData.julianLabel;
       link.dataset.holidayLabel = options.tooltipData.holidayLabel;
@@ -638,6 +696,7 @@
           if (prev.disabled) {
             return;
           }
+          this.state.followToday = false;
           this.state.currentDate.setMonth(this.state.currentDate.getMonth() - 1);
           this.fetchAndRender();
         });
@@ -662,6 +721,7 @@
           if (next.disabled) {
             return;
           }
+          this.state.followToday = false;
           this.state.currentDate.setMonth(this.state.currentDate.getMonth() + 1);
           this.fetchAndRender();
         });
@@ -776,11 +836,6 @@
     }
 
     getTodayUrl() {
-      const configured = drupalSettings?.orthodoxCalendar?.today_url;
-      if (typeof configured === 'string' && configured.trim() !== '') {
-        return configured;
-      }
-
       const now = this.getTodayDate();
       return this.api.getDayUrl(
         now.getFullYear(),
@@ -790,10 +845,7 @@
     }
 
     getTodayDate() {
-      const configured = drupalSettings?.orthodoxCalendar?.today_date;
-      const parsed = window.OrthodoxCalendarHelpers?.parseCalendarDate(configured);
-
-      return parsed || new Date();
+      return new Date();
     }
 
     createLegend() {
@@ -1380,6 +1432,7 @@
   }
 
   let sharedApi = null;
+  const widgets = new WeakMap();
 
   Drupal.behaviors.orthodoxCalendar = {
     attach: function (context) {
@@ -1394,8 +1447,17 @@
 
       elements.forEach((container) => {
         const widget = new OrthodoxCalendarWidget(container, sharedApi);
+        widgets.set(container, widget);
         widget.init();
       });
+    },
+    detach: function (context, settings, trigger) {
+      if (trigger === 'unload') {
+        once.remove('orthodox-calendar', '.js-orthodox-calendar-block', context).forEach((container) => {
+          widgets.get(container)?.destroy();
+          widgets.delete(container);
+        });
+      }
     },
   };
 

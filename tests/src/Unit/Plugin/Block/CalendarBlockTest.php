@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\orthodox_calendar\Unit\Plugin\Block;
 
-use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\ImmutableConfig;
 use Drupal\Core\Language\LanguageInterface;
@@ -39,15 +38,9 @@ final class CalendarBlockTest extends UnitTestCase {
     $config = $this->createMock(ImmutableConfig::class);
     $config->method('getCacheTags')->willReturn([]);
     $configFactory = $this->createMock(ConfigFactoryInterface::class);
-    $dateConfig = $this->createMock(ImmutableConfig::class);
-    $dateConfig->method('get')
-      ->with('timezone.default')
-      ->willReturn('Australia/Melbourne');
     $configFactory->method('get')
-      ->willReturnMap([
-        ['orthodox_calendar.settings', $config],
-        ['system.date', $dateConfig],
-      ]);
+      ->with('orthodox_calendar.settings')
+      ->willReturn($config);
 
     $language = $this->createMock(LanguageInterface::class);
     $language->method('getId')->willReturn('ru');
@@ -73,12 +66,6 @@ final class CalendarBlockTest extends UnitTestCase {
           default => '',
         };
       });
-    $time = $this->createMock(TimeInterface::class);
-    $time->method('getRequestTime')
-      ->willReturn((new \DateTimeImmutable(
-        '2026-07-27 10:00:00',
-        new \DateTimeZone('Australia/Melbourne'),
-      ))->getTimestamp());
 
     $block = new CalendarBlock(
       [],
@@ -88,15 +75,12 @@ final class CalendarBlockTest extends UnitTestCase {
       $configFactory,
       $urlGenerator,
       $languageManager,
-      $time,
     );
     $build = $block->build();
     $settings = $build['#attached']['drupalSettings']['orthodoxCalendar'];
 
-    // The page carrying today's date must expire at the next site midnight,
-    // 14 hours after 10:00 Melbourne time. The calendar data tag lets
-    // CalendarExpiresHeaderSubscriber turn this into an Expires header.
-    $this->assertSame(14 * 3600, $build['#cache']['max-age']);
+    $this->assertArrayNotHasKey('max-age', $build['#cache']);
+    $this->assertNotContains('config:system.date', $build['#cache']['tags']);
     $this->assertContains('orthodox_calendar:data', $build['#cache']['tags']);
 
     $this->assertSame(
@@ -107,11 +91,8 @@ final class CalendarBlockTest extends UnitTestCase {
       '/ru/orthodox-calendar/__YEAR__/__MONTH__/__DAY__',
       $settings['day_url_template'],
     );
-    $this->assertSame('2026-07-27', $settings['today_date']);
-    $this->assertSame(
-      '/ru/orthodox-calendar/2026/07/27',
-      $settings['today_url'],
-    );
+    $this->assertArrayNotHasKey('today_date', $settings);
+    $this->assertArrayNotHasKey('today_url', $settings);
     $this->assertSame([
       'fasting' => '/ru/orthodox-calendar/calendar-postov',
       'easter' => '/ru/orthodox-calendar/great-lent',
