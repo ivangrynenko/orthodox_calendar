@@ -30,9 +30,9 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 final class CalendarDayControllerTest extends UnitTestCase {
 
   /**
-   * Verifies the browser redirect uses the server's site-timezone date.
+   * Checks the site date is only used in the uncached no-script link.
    */
-  public function testTodayRedirectUsesServerGeneratedTarget(): void {
+  public function testTodayRedirectKeepsServerDateOutOfJavascript(): void {
     $controller = $this->createController(
       $this->createMock(CalendarApiService::class),
       $this->createMock(SaintPagePublicationPolicy::class),
@@ -48,10 +48,10 @@ final class CalendarDayControllerTest extends UnitTestCase {
       $today->format('d'),
     );
 
-    $this->assertSame(
-      $expected,
-      $build['#attached']['drupalSettings']['orthodoxCalendarToday']['targetUrl'],
-    );
+    $this->assertSame([
+      'day_url_template' => '/orthodox-calendar/__YEAR__/__MONTH__/__DAY__',
+    ], $build['#attached']['drupalSettings']['orthodoxCalendarToday']);
+    $this->assertSame(0, $build['#cache']['max-age']);
     $this->assertSame($expected, $build['#noscript_today_url']);
   }
 

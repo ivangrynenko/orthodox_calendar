@@ -25,8 +25,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Verifies calendar pages get an Expires header from their bubbled max-age.
  *
  * Internal Page Cache ignores render max-age and only reads Expires, so
- * without this a cached day page or month block would keep yesterday's
- * "today" after midnight.
+ * without this a cached day page could outlive the API data it displays.
  *
  * @see \Drupal\page_cache\StackMiddleware\PageCache::storeResponse()
  */

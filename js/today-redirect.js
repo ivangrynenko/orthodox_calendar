@@ -1,22 +1,18 @@
 /**
  * @file
- * Frontend redirect for /orthodox-calendar to today's date.
+ * Open the visitor's local day, retaining language and installation prefixes.
  */
 
 (function (drupalSettings) {
   'use strict';
 
-  const targetPath = drupalSettings?.orthodoxCalendarToday?.targetUrl;
-  if (typeof targetPath !== 'string' || targetPath === '') {
-    return;
-  }
-
-  const targetUrl = `${targetPath}${window.location.search || ''}`;
-  const currentUrl = `${window.location.pathname}${window.location.search || ''}`;
-
-  if (currentUrl === targetUrl) {
-    return;
-  }
-
-  window.location.replace(targetUrl);
+  // The entry route may be the front page or have a path alias.
+  const template = drupalSettings.orthodoxCalendarToday.day_url_template;
+  const now = new Date();
+  const path = template
+    .replace('__YEAR__', String(now.getFullYear()))
+    .replace('__MONTH__', String(now.getMonth() + 1).padStart(2, '0'))
+    .replace('__DAY__', String(now.getDate()).padStart(2, '0'));
+  const { search, hash } = window.location;
+  window.location.replace(`${path}${search}${hash}`);
 })(drupalSettings);
