@@ -106,12 +106,24 @@ class CalendarDayController extends ControllerBase {
       'day' => $today->format('d'),
     ])->toString();
 
+    // Skip aliases for the sample day so its date can always be replaced.
+    $sampleUrl = Url::fromRoute('orthodox_calendar.day', [
+      'year' => '2000',
+      'month' => '01',
+      'day' => '01',
+    ], ['alias' => TRUE])->toString();
+
     $build = [
       '#theme' => 'orthodox_calendar_today_redirect',
       '#noscript_today_url' => $todayUrl,
       '#attached' => [
         'library' => [
           'orthodox_calendar/today_redirect',
+        ],
+        'drupalSettings' => [
+          'orthodoxCalendarToday' => [
+            'day_url_template' => str_replace('/2000/01/01', '/__YEAR__/__MONTH__/__DAY__', $sampleUrl),
+          ],
         ],
         'http_header' => [
           ['X-Drupal-Cache-Max-Age', '0'],

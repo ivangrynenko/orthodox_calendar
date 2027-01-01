@@ -153,22 +153,61 @@ test('a month following the clock advances at local New Year', () => {
   assert.equal(renders, 1);
 });
 
-test('calendar entry preserves the prefix, query and fragment at local New Year', () => {
-  const source = fs.readFileSync(path.join(__dirname, 'today-redirect.js'), 'utf8');
-  const location = {
-    pathname: '/site/ru/orthodox-calendar/',
-    search: '?view=short',
-    hash: '#icons',
-    replace(url) { this.destination = url; },
-  };
-  vm.runInNewContext(source, {
-    window: { location },
-    drupalSettings: { orthodoxCalendarToday: { targetUrl: '/wrong-day' } },
-    Date: class extends Date {
-      constructor() {
-        super(2027, 0, 1, 0, 5);
+test('a failed month rollover retries on resume and stops retrying after success', async () => {
+  const Widget = loadWidget('ru', {}, {
+    console: { warn() {} },
+    window: {},
+  });
+  const requests = [];
+  const widget = new Widget(null, {
+    async getMonth(year, month) {
+      requests.push([year, month]);
+      if (requests.length === 1) {
+        throw new Error('Offline');
       }
+      return {};
     },
   });
-  assert.equal(location.destination, '/site/ru/orthodox-calendar/2027/01/01?view=short#icons');
+  widget.state = { currentDate: new Date(2026, 11, 1), followToday: true };
+  widget.getTodayDate = () => new Date(2027, 0, 1);
+  widget.scheduleMidnight = () => {};
+  widget.updateTodayMarker = () => {};
+  let status;
+  widget.renderError = () => { status = 'failed'; };
+  widget.render = () => { status = 'loaded'; };
+
+  await widget.refreshToday();
+  assert.equal(status, 'failed');
+  const retry = widget.refreshToday();
+  widget.refreshToday();
+  await retry;
+  assert.equal(status, 'loaded');
+  await widget.refreshToday();
+  assert.deepEqual(requests, [[2027, 1], [2027, 1]]);
 });
+
+for (const pathname of ['/site/ru/orthodox-calendar/', '/', '/ru', '/kalendar']) {
+  test(`calendar entry at ${pathname} uses the Drupal day route at local New Year`, () => {
+    const source = fs.readFileSync(path.join(__dirname, 'today-redirect.js'), 'utf8');
+    const location = {
+      pathname,
+      search: '?view=short',
+      hash: '#icons',
+      replace(url) { this.destination = url; },
+    };
+    vm.runInNewContext(source, {
+      window: { location },
+      drupalSettings: {
+        orthodoxCalendarToday: {
+          day_url_template: '/site/ru/orthodox-calendar/__YEAR__/__MONTH__/__DAY__',
+        },
+      },
+      Date: class extends Date {
+        constructor() {
+          super(2027, 0, 1, 0, 5);
+        }
+      },
+    });
+    assert.equal(location.destination, '/site/ru/orthodox-calendar/2027/01/01?view=short#icons');
+  });
+}

@@ -3,18 +3,16 @@
  * Open the visitor's local day, retaining language and installation prefixes.
  */
 
-(function () {
+(function (drupalSettings) {
   'use strict';
 
-  const path = window.location.pathname.replace(/\/+$/, '');
-  if (!path.endsWith('/orthodox-calendar')) {
-    return;
-  }
-
+  // The entry route may be the front page or have a path alias.
+  const template = drupalSettings.orthodoxCalendarToday.day_url_template;
   const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
+  const path = template
+    .replace('__YEAR__', String(now.getFullYear()))
+    .replace('__MONTH__', String(now.getMonth() + 1).padStart(2, '0'))
+    .replace('__DAY__', String(now.getDate()).padStart(2, '0'));
   const { search, hash } = window.location;
-  window.location.replace(`${path}/${year}/${month}/${day}${search}${hash}`);
-})();
+  window.location.replace(`${path}${search}${hash}`);
+})(drupalSettings);

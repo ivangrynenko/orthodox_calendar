@@ -48,7 +48,9 @@ final class CalendarDayControllerTest extends UnitTestCase {
       $today->format('d'),
     );
 
-    $this->assertArrayNotHasKey('drupalSettings', $build['#attached']);
+    $this->assertSame([
+      'day_url_template' => '/orthodox-calendar/__YEAR__/__MONTH__/__DAY__',
+    ], $build['#attached']['drupalSettings']['orthodoxCalendarToday']);
     $this->assertSame(0, $build['#cache']['max-age']);
     $this->assertSame($expected, $build['#noscript_today_url']);
   }

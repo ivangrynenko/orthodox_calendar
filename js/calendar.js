@@ -176,6 +176,7 @@
       this.api = api;
       this.state = null;
       this.renderRequestId = 0;
+      this.monthLoadFailed = false;
     }
 
     init() {
@@ -193,6 +194,7 @@
       this.fetchAndRender();
       this.onClockChange = () => this.refreshToday();
       window.addEventListener('pageshow', this.onClockChange);
+      window.addEventListener('online', this.onClockChange);
       document.addEventListener('visibilitychange', this.onClockChange);
       this.scheduleMidnight(now);
     }
@@ -208,10 +210,15 @@
       this.scheduleMidnight(today);
       if (this.state.followToday && !this.isDisplayedMonth(today)) {
         this.state.currentDate = new Date(today.getFullYear(), today.getMonth(), 1);
-        this.fetchAndRender();
+      }
+      else if (!this.monthLoadFailed) {
+        this.updateTodayMarker(today);
         return;
       }
+      return this.fetchAndRender();
+    }
 
+    updateTodayMarker(today) {
       // Keep focus and tooltips intact. No API call is needed to move the marker.
       const iso = this.formatIsoDate(today);
       this.container.querySelectorAll('.js-orthodox-calendar-day').forEach((day) => {
@@ -234,6 +241,7 @@
       this.renderRequestId++;
       window.clearTimeout(this.midnightTimer);
       window.removeEventListener('pageshow', this.onClockChange);
+      window.removeEventListener('online', this.onClockChange);
       document.removeEventListener('visibilitychange', this.onClockChange);
     }
 
@@ -261,6 +269,7 @@
     }
 
     async fetchAndRender() {
+      this.monthLoadFailed = false;
       const requestId = ++this.renderRequestId;
       const year = this.state.currentDate.getFullYear();
       const month = this.state.currentDate.getMonth() + 1;
@@ -279,6 +288,7 @@
       } catch (error) {
         if (isCurrentRequest()) {
           console.warn('Orthodox Calendar:', error);
+          this.monthLoadFailed = true;
           this.renderError();
         }
         return;
